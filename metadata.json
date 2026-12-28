@@ -1,0 +1,6 @@
+{
+  "name": "Neo",
+  "description": "An AI workspace for code analysis, writing, and complex problem-solving with dark mode and live code canvas.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

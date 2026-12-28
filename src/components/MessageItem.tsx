@@ -1,0 +1,484 @@
+import { useState } from 'react';
+import {
+  AlertCircle,
+  Box,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  ExternalLink,
+  File as FileIcon,
+  FileCode2,
+  Globe,
+  Info,
+  Pencil,
+  RotateCcw,
+  ThumbsDown,
+  ThumbsUp,
+} from 'lucide-react';
+import {
+  EFFORT_OPTIONS,
+  NEO_MODELS,
+  type CodeArtifact,
+  type Message,
+} from '../types/chat';
+import { getPreviewableKind } from '../utils/artifacts';
+import { formatFileSize, getDomainFromUrl, sanitizeUrl } from '../utils/storage';
+import { MarkdownRenderer } from './MarkdownRenderer';
+import { NeoMark } from './NeoMark';
+
+interface MessageItemProps {
+  message: Message;
+  isStreaming?: boolean;
+  isLastAssistant?: boolean;
+  onRegenerate?: () => void;
+  onEditUserMessage?: (messageId: string, newText: string) => void;
+  onFeedback?: (messageId: string, feedback: 'up' | 'down' | null) => void;
+  onOpenArtifact?: (artifact: CodeArtifact) => void;
+}
+
+export function MessageItem({
+  message,
+  isStreaming = false,
+  isLastAssistant = false,
+  onRegenerate,
+  onEditUserMessage,
+  onFeedback,
+  onOpenArtifact,
+}: MessageItemProps) {
+  const [copied, setCopied] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [editDraft, setEditDraft] = useState(message.text);
+  const [thoughtOpen, setThoughtOpen] = useState(false);
+  const [sourcesOpen, setSourcesOpen] = useState(false);
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(message.text);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
+
+  if (message.role === 'user') {
+    return (
+      <div className="group flex flex-col items-end w-full animate-neo-msg-in">
+        {isEditing ? (
+          <div className="w-full max-w-[85%] rounded-2xl border border-[#1D4ED8] dark:border-[#3B82F6] bg-[#FFFFFF] dark:bg-[#162542] p-3">
+            <textarea
+              value={editDraft}
+              onChange={(e) => setEditDraft(e.target.value)}
+              rows={Math.min(Math.max(editDraft.split('\n').length, 2), 10)}
+              className="w-full resize-none bg-transparent text-[15px] leading-[1.55] text-[#0F1B33] dark:text-[#E1EBFF] outline-none"
+              autoFocus
+            />
+            <div className="flex items-center justify-end gap-2 mt-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setEditDraft(message.text);
+                  setIsEditing(false);
+                }}
+                className="px-3 py-1.5 rounded-lg text-[12.5px] font-medium text-[#2F4670] dark:text-[#9EB9E6] hover:bg-[#E1EAF7] dark:hover:bg-[#243B69] transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const trimmed = editDraft.trim();
+                  if (trimmed && onEditUserMessage) {
+                    onEditUserMessage(message.id, trimmed);
+                  }
+                  setIsEditing(false);
+                }}
+                disabled={!editDraft.trim()}
+                className="px-3.5 py-1.5 rounded-lg text-[12.5px] font-medium bg-[#1D4ED8] dark:bg-[#3B82F6] text-[#FFFFFF] hover:bg-[#1E40AF] dark:hover:bg-[#60A5FA] disabled:opacity-50 transition-colors"
+              >
+                Save & resend
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            {message.attachments && message.attachments.length > 0 && (
+              <div className="flex flex-wrap justify-end gap-2 mb-2 max-w-[85%]">
+                {message.attachments.map((att) => {
+                  if (att.type === 'image' && att.previewUrl) {
+                    return (
+                      <div
+                        key={att.id}
+                        className="overflow-hidden rounded-xl border border-[#C8D8EE] dark:border-[#274173] bg-[#FFFFFF] dark:bg-[#162542]"
+                      >
+                        <img
+                          src={att.previewUrl}
+                          alt={att.name}
+                          className="max-w-[220px] max-h-[180px] object-cover block"
+                        />
+                      </div>
+                    );
+                  }
+                  if (att.type === 'model3d') {
+                    const ext = att.name.split('.').pop()?.toLowerCase() ?? 'obj';
+                    const canOpen = Boolean(att.data && onOpenArtifact);
+                    return (
+                      <button
+                        key={att.id}
+                        type="button"
+                        disabled={!canOpen}
+                        onClick={() => {
+                          if (!onOpenArtifact || !att.data) return;
+                          onOpenArtifact({
+                            id: `${message.id}_att_${att.id}`,
+                            messageId: message.id,
+                            language: ext,
+                            title: att.name,
+                            filename: att.name,
+                            code: att.data,
+                            previewable: getPreviewableKind(ext, att.data, att.name),
+                            isBase64: att.isBase64,
+                          });
+                        }}
+                        className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border text-left transition-colors ${
+                          canOpen
+                            ? 'border-[#A3C2FA] dark:border-[#2C56A8] bg-[#DDEAFF] dark:bg-[#142B59] hover:border-[#1D4ED8] dark:hover:border-[#3B82F6] cursor-pointer'
+                            : 'border-[#C8D8EE] dark:border-[#274173] bg-[#FFFFFF] dark:bg-[#162542] opacity-80'
+                        }`}
+                      >
+                        <Box className="w-4 h-4 text-[#1D4ED8] dark:text-[#60A5FA] shrink-0" />
+                        <div className="min-w-0">
+                          <div className="text-[12.5px] font-medium text-[#0F1B33] dark:text-[#E1EBFF] truncate max-w-[180px]">
+                            {att.name}
+                          </div>
+                          <div className="text-[11px] font-mono tabular-nums text-[#1D4ED8] dark:text-[#93C5FD]">
+                            {canOpen ? `Inspect 3D · ${formatFileSize(att.size)}` : `3D · ${formatFileSize(att.size)}`}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  }
+                  if (att.type === 'binary') {
+                    return (
+                      <div
+                        key={att.id}
+                        className="flex items-center gap-2 px-3 py-2 rounded-xl border border-[#C8D8EE] dark:border-[#274173] bg-[#FFFFFF] dark:bg-[#162542]"
+                      >
+                        <FileIcon className="w-4 h-4 text-[#4D658F] dark:text-[#7F9FD4] shrink-0" />
+                        <div className="min-w-0">
+                          <div className="text-[12.5px] font-medium text-[#0F1B33] dark:text-[#E1EBFF] truncate max-w-[180px]">
+                            {att.name}
+                          </div>
+                          <div className="text-[11px] font-mono tabular-nums text-[#4D658F] dark:text-[#7F9FD4]">
+                            {formatFileSize(att.size)}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  }
+                  return (
+                    <div
+                      key={att.id}
+                      className="flex items-center gap-2 px-3 py-2 rounded-xl border border-[#C8D8EE] dark:border-[#274173] bg-[#FFFFFF] dark:bg-[#162542]"
+                    >
+                      <FileCode2 className="w-4 h-4 text-[#1D4ED8] dark:text-[#60A5FA] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-[12.5px] font-medium text-[#0F1B33] dark:text-[#E1EBFF] truncate max-w-[180px]">
+                          {att.name}
+                        </div>
+                        {att.lineCount && (
+                          <div className="text-[11px] font-mono tabular-nums text-[#4D658F] dark:text-[#7F9FD4]">
+                            {att.lineCount} lines
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {message.text.trim() && (
+              <div className="max-w-[85%] rounded-2xl bg-[#DFEAFA] dark:bg-[#1C2F54] px-4 py-3 text-[15px] leading-[1.6] text-[#0F1B33] dark:text-[#E1EBFF] whitespace-pre-wrap break-words">
+                {message.text}
+              </div>
+            )}
+
+            {onEditUserMessage && (
+              <div className="flex items-center gap-1 mt-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                <button
+                  type="button"
+                  onClick={handleCopy}
+                  className="inline-flex items-center justify-center w-7 h-7 rounded-md text-[#4D658F] dark:text-[#7492C5] hover:text-[#0F1B33] dark:hover:text-[#E1EBFF] hover:bg-[#DAE5F5] dark:hover:bg-[#1C2F54] transition-colors"
+                  aria-label="Copy prompt"
+                  title="Copy"
+                >
+                  {copied ? (
+                    <Check className="w-3.5 h-3.5 text-[#1D6B4A] dark:text-[#6EC59C]" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditDraft(message.text);
+                    setIsEditing(true);
+                  }}
+                  className="inline-flex items-center justify-center w-7 h-7 rounded-md text-[#4D658F] dark:text-[#7492C5] hover:text-[#0F1B33] dark:hover:text-[#E1EBFF] hover:bg-[#DAE5F5] dark:hover:bg-[#1C2F54] transition-colors"
+                  aria-label="Edit message"
+                  title="Edit"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    );
+  }
+
+  // Assistant (Neo) response
+  const isWaitingForFirstToken = isStreaming && !message.text && !message.thought && !message.error;
+  const modelMeta = message.model
+    ? NEO_MODELS.find((m) => m.id === message.model)
+    : undefined;
+  const effortMeta = message.effort
+    ? EFFORT_OPTIONS.find((e) => e.id === message.effort)
+    : undefined;
+  const waitingLabel = message.webUsed
+    ? 'Searching the web…'
+    : message.model === 'onyx'
+      ? 'Responding…'
+      : message.model === 'argo'
+        ? 'Deep reasoning…'
+        : 'Reasoning…';
+
+  const validSources = (message.sources ?? []).filter(
+    (src) => sanitizeUrl(src.url) !== '#'
+  );
+
+  return (
+    <div className="group flex items-start gap-3.5 w-full animate-neo-msg-in">
+      <NeoMark className="mt-0.5 w-7 h-7" />
+
+      <div className="flex-1 min-w-0">
+        {/* Optional collapsible reasoning block (only when real server thought deltas arrive) */}
+        {message.thought && message.thought.trim().length > 0 && (
+          <div className="mb-3 rounded-xl border border-[#C8D8EE] dark:border-[#274173] bg-[#E5EDF8]/80 dark:bg-[#13203A] overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setThoughtOpen((prev) => !prev)}
+              className="w-full flex items-center gap-2 px-3 py-2 text-left text-[12.5px] font-medium text-[#3B527D] dark:text-[#89A9DC] hover:text-[#0F1B33] dark:hover:text-[#E1EBFF] transition-colors"
+              aria-expanded={thoughtOpen}
+            >
+              {thoughtOpen ? (
+                <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+              ) : (
+                <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span>Reasoning</span>
+            </button>
+            {thoughtOpen && (
+              <div className="px-3.5 pb-3 pt-1 text-[13px] leading-[1.6] text-[#3B527D] dark:text-[#89A9DC] whitespace-pre-wrap border-t border-[#CEDCF0] dark:border-[#20355E]">
+                {message.thought}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Loading shimmer while waiting for first token */}
+        {isWaitingForFirstToken && (
+          <div className="flex items-center gap-2.5 py-2 text-[14px]">
+            <span className="inline-flex items-center gap-1" aria-hidden="true">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#1D4ED8] dark:bg-[#60A5FA] animate-bounce [animation-delay:-0.2s]" />
+              <span className="w-1.5 h-1.5 rounded-full bg-[#1D4ED8] dark:bg-[#60A5FA] animate-bounce [animation-delay:-0.1s]" />
+              <span className="w-1.5 h-1.5 rounded-full bg-[#1D4ED8] dark:bg-[#60A5FA] animate-bounce" />
+            </span>
+            <span className="neo-shimmer-text font-medium">{waitingLabel}</span>
+          </div>
+        )}
+
+        {/* Subtle notice (e.g., web search quota fallback) */}
+        {message.notice && (
+          <div className="mb-2.5 flex items-start gap-2 text-[12.5px] text-[#4D658F] dark:text-[#7F9FD4] animate-neo-fade-up">
+            <Info className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#6B82A9] dark:text-[#6683B5]" />
+            <span>{message.notice}</span>
+          </div>
+        )}
+
+        {/* Rendered assistant markdown */}
+        {message.text && (
+          <MarkdownRenderer
+            content={message.text}
+            messageId={message.id}
+            onOpenArtifact={onOpenArtifact}
+            isStreaming={isStreaming}
+          />
+        )}
+
+        {/* Real error state */}
+        {message.error && (
+          <div className="mt-2 flex items-start gap-2.5 rounded-xl border border-[#F2C7C3] dark:border-[#5C2A27] bg-[#FDF3F2] dark:bg-[#2A1918] px-3.5 py-3 text-[13.5px] text-[#9E2118] dark:text-[#F4938A]">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <div className="flex-1 min-w-0">
+              <p>{message.error}</p>
+              {onRegenerate && (
+                <button
+                  type="button"
+                  onClick={onRegenerate}
+                  className="mt-2 inline-flex items-center gap-1.5 text-[12.5px] font-medium underline underline-offset-2 hover:no-underline"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Try again</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Message action bar */}
+        {!isStreaming && (message.text || validSources.length > 0) && (
+          <>
+            <div
+              className={`flex items-center flex-wrap gap-1 mt-2 transition-opacity ${
+                isLastAssistant || validSources.length > 0 || sourcesOpen
+                  ? 'opacity-100'
+                  : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'
+              }`}
+            >
+              {message.text && (
+                <button
+                  type="button"
+                  onClick={handleCopy}
+                  className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[12px] text-[#4D658F] dark:text-[#7492C5] hover:text-[#0F1B33] dark:hover:text-[#E1EBFF] hover:bg-[#DAE5F5] dark:hover:bg-[#1C2F54] transition-colors"
+                  aria-label="Copy response"
+                >
+                  {copied ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-[#1D6B4A] dark:text-[#6EC59C]" />
+                      <span>Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>Copy</span>
+                    </>
+                  )}
+                </button>
+              )}
+
+              {onRegenerate && (
+                <button
+                  type="button"
+                  onClick={onRegenerate}
+                  className="inline-flex items-center justify-center w-7 h-7 rounded-md text-[#4D658F] dark:text-[#7492C5] hover:text-[#0F1B33] dark:hover:text-[#E1EBFF] hover:bg-[#DAE5F5] dark:hover:bg-[#1C2F54] transition-colors"
+                  aria-label="Regenerate response"
+                  title="Regenerate"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+              )}
+
+              {onFeedback && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onFeedback(message.id, message.feedback === 'up' ? null : 'up')
+                    }
+                    className={`inline-flex items-center justify-center w-7 h-7 rounded-md transition-colors ${
+                      message.feedback === 'up'
+                        ? 'text-[#1D4ED8] dark:text-[#60A5FA] bg-[#DCE9FF] dark:bg-[#183268]'
+                        : 'text-[#4D658F] dark:text-[#7492C5] hover:text-[#0F1B33] dark:hover:text-[#E1EBFF] hover:bg-[#DAE5F5] dark:hover:bg-[#1C2F54]'
+                    }`}
+                    aria-label="Helpful response"
+                    title="Good response"
+                  >
+                    <ThumbsUp className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onFeedback(message.id, message.feedback === 'down' ? null : 'down')
+                    }
+                    className={`inline-flex items-center justify-center w-7 h-7 rounded-md transition-colors ${
+                      message.feedback === 'down'
+                        ? 'text-[#B42318] dark:text-[#F07D73] bg-[#FEECEB] dark:bg-[#3A2221]'
+                        : 'text-[#4D658F] dark:text-[#7492C5] hover:text-[#0F1B33] dark:hover:text-[#E1EBFF] hover:bg-[#DAE5F5] dark:hover:bg-[#1C2F54]'
+                    }`}
+                    aria-label="Needs improvement"
+                    title="Needs improvement"
+                  >
+                    <ThumbsDown className="w-3.5 h-3.5" />
+                  </button>
+                </>
+              )}
+
+              {validSources.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSourcesOpen((prev) => !prev)}
+                  aria-expanded={sourcesOpen}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    sourcesOpen
+                      ? 'bg-[#DCE9FF] dark:bg-[#183268] text-[#1D4ED8] dark:text-[#93C5FD]'
+                      : 'text-[#263B63] dark:text-[#A9C2ED] bg-[#E5EDF8] dark:bg-[#162542] hover:bg-[#DCE9FF] dark:hover:bg-[#1C2F54] hover:text-[#1D4ED8] dark:hover:text-[#EEF4FF]'
+                  }`}
+                >
+                  <Globe className="w-3.5 h-3.5 shrink-0" />
+                  <span>Sources</span>
+                  <span className="font-mono tabular-nums text-[11px] opacity-75">
+                    {validSources.length}
+                  </span>
+                </button>
+              )}
+
+              {modelMeta && (
+                <span className="ml-auto inline-flex items-center gap-1 text-[11.5px] text-[#637BA4] dark:text-[#5D79AA] whitespace-nowrap">
+                  {message.webUsed && <Globe className="w-3 h-3 opacity-75" />}
+                  <span>
+                    {modelMeta.name}
+                    {effortMeta ? ` · ${effortMeta.label}` : ''}
+                    {message.webUsed ? ' · Web' : ''}
+                  </span>
+                </span>
+              )}
+            </div>
+
+            {sourcesOpen && validSources.length > 0 && (
+              <div className="mt-2.5 rounded-2xl border border-[#C8D8EE] dark:border-[#243B69] bg-[#FFFFFF] dark:bg-[#13203A] p-2.5 space-y-1 animate-neo-fade-up">
+                {validSources.map((src, idx) => {
+                  const safeHref = sanitizeUrl(src.url);
+                  const domain = getDomainFromUrl(src.url);
+                  return (
+                    <a
+                      key={`${src.url}_${idx}`}
+                      href={safeHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      referrerPolicy="no-referrer"
+                      className="flex items-center justify-between gap-3 px-2.5 py-2 rounded-xl hover:bg-[#EDF3FC] dark:hover:bg-[#1C2F54] transition-colors group/src"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[13px] font-medium text-[#0F1B33] dark:text-[#E1EBFF] truncate">
+                          {src.title || domain}
+                        </div>
+                        <div className="text-[11.5px] text-[#5E759D] dark:text-[#7F9FD4] truncate">
+                          {domain}
+                        </div>
+                      </div>
+                      <ExternalLink className="w-3.5 h-3.5 shrink-0 text-[#5E759D] dark:text-[#7F9FD4] group-hover/src:text-[#1D4ED8] dark:group-hover/src:text-[#60A5FA]" />
+                    </a>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

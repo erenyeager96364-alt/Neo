@@ -1,0 +1,217 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-serif: "Fraunces", Georgia, Cambria, "Times New Roman", serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --color-canvas: #F0F5FC;
+  --color-sidebar: #E2EBF7;
+  --color-surface: #ffffff;
+  --color-subtle: #DCE7F6;
+  --color-line: #C8D8EE;
+  --color-ink: #0F1B33;
+  --color-muted: #4D658F;
+  --color-accent: #1D4ED8;
+  --color-accent-hover: #1E40AF;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+    overscroll-behavior-x: none;
+    font-family: var(--font-sans);
+  }
+
+  button,
+  [role="button"] {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(29, 78, 216, 0.28) transparent;
+  }
+
+  .dark * {
+    scrollbar-color: rgba(96, 165, 250, 0.28) transparent;
+  }
+}
+
+.font-editorial {
+  font-family: var(--font-serif);
+  font-variation-settings: "SOFT" 40, "WONK" 0;
+}
+
+/* Compositor-only UI animations */
+@keyframes neo-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes neo-msg-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes neo-pop-down {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes neo-pop-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes neo-sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes neo-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes neo-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes neo-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes neo-loading-bar {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(150%);
+  }
+}
+
+.animate-neo-fade-up {
+  animation: neo-fade-up 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-neo-msg-in {
+  animation: neo-msg-in 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-neo-pop-down {
+  animation: neo-pop-down 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
+  transform-origin: top left;
+}
+
+.animate-neo-pop-up {
+  animation: neo-pop-up 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
+  transform-origin: bottom left;
+}
+
+.animate-neo-sheet-up {
+  animation: neo-sheet-up 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-neo-backdrop-in {
+  animation: neo-backdrop-in 0.18s ease-out both;
+}
+
+.animate-neo-panel-in {
+  animation: neo-panel-in 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.neo-shimmer-text {
+  background: linear-gradient(
+    90deg,
+    #4D658F 0%,
+    #0F1B33 45%,
+    #1D4ED8 55%,
+    #4D658F 100%
+  );
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: neo-shimmer 2.1s linear infinite;
+}
+
+.dark .neo-shimmer-text {
+  background: linear-gradient(
+    90deg,
+    #7492C5 0%,
+    #E9F1FF 45%,
+    #60A5FA 55%,
+    #7492C5 100%
+  );
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Smooth reduced-motion respect */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
