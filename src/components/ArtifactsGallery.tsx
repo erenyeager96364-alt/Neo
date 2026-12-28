@@ -176,18 +176,19 @@ export function ArtifactsGallery({ conversations, onOpenArtifact }: ArtifactsGal
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-            {filtered.map((entry) => {
+            {filtered.map((entry, idx) => {
               const langLabel = getLanguageLabel(entry.artifact.language);
               return (
                 <button
                   key={`${entry.conversationId}_${entry.artifact.id}`}
                   type="button"
                   onClick={() => onOpenArtifact(entry.artifact, entry.conversationId)}
-                  className="group flex flex-col justify-between text-left rounded-2xl border border-[#C8D8EE] dark:border-[#223863] bg-[#FFFFFF] dark:bg-[#13203A] hover:border-[#8BA9D6] dark:hover:border-[#3F61A3] hover:bg-[#F7FAFF] dark:hover:bg-[#172746] p-4 min-h-[132px] transition-all duration-150 active:scale-[0.99]"
+                  style={{ animationDelay: `${Math.min(idx * 45, 360)}ms` }}
+                  className="group flex flex-col justify-between text-left rounded-2xl border border-[#C8D8EE] dark:border-[#223863] bg-[#FFFFFF] dark:bg-[#13203A] hover:border-[#60A5FA]/70 dark:hover:border-[#4B79CE] hover:bg-[#F7FAFF] dark:hover:bg-[#172746] hover:-translate-y-1 hover:shadow-[0_12px_28px_rgba(29,78,216,0.12)] dark:hover:shadow-[0_14px_30px_rgba(0,0,0,0.4)] p-4 min-h-[132px] transition-all duration-200 active:scale-[0.98] animate-neo-card-pop"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <h3 className="text-[14.5px] font-semibold text-[#0F1B33] dark:text-[#EEF4FF] leading-snug truncate">
+                      <h3 className="text-[14.5px] font-semibold text-[#0F1B33] dark:text-[#EEF4FF] leading-snug truncate group-hover:text-[#1D4ED8] dark:group-hover:text-[#93C5FD] transition-colors">
                         {entry.artifact.title}
                       </h3>
                       <div className="mt-1 flex items-center gap-1.5 text-[12px] text-[#5E759D] dark:text-[#7492C5] truncate">
@@ -198,14 +199,14 @@ export function ArtifactsGallery({ conversations, onOpenArtifact }: ArtifactsGal
                         </span>
                       </div>
                     </div>
-                    <span className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-[#EDF3FC] dark:bg-[#1C2F54] text-[#1D4ED8] dark:text-[#60A5FA] shrink-0 group-hover:scale-105 transition-transform">
+                    <span className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-[#EDF3FC] dark:bg-[#1C2F54] text-[#1D4ED8] dark:text-[#60A5FA] shrink-0 group-hover:scale-110 group-hover:rotate-3 transition-transform duration-200">
                       <CategoryIcon category={entry.category} />
                     </span>
                   </div>
 
                   <div className="mt-4 pt-3 border-t border-[#E6EEF9] dark:border-[#1E335C] flex items-center justify-between gap-2 text-[12px] text-[#5E759D] dark:text-[#7492C5]">
                     <span className="truncate">{entry.conversationTitle}</span>
-                    <span className="shrink-0 text-[#1D4ED8] dark:text-[#93C5FD] font-medium">
+                    <span className="shrink-0 text-[#1D4ED8] dark:text-[#93C5FD] font-medium group-hover:translate-x-0.5 transition-transform">
                       Open
                     </span>
                   </div>

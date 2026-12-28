@@ -295,17 +295,18 @@ export function ProjectsView({
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                {projects.map((project) => {
+                {projects.map((project, idx) => {
                   const count = (projectChatsMap.get(project.id) ?? []).length;
                   return (
                     <button
                       key={project.id}
                       type="button"
                       onClick={() => setSelectedId(project.id)}
-                      className="group flex flex-col justify-between text-left rounded-2xl border border-[#C8D8EE] dark:border-[#223863] bg-[#FFFFFF] dark:bg-[#13203A] hover:border-[#8BA9D6] dark:hover:border-[#3F61A3] hover:bg-[#F7FAFF] dark:hover:bg-[#172746] p-5 min-h-[144px] transition-all duration-150 active:scale-[0.99]"
+                      style={{ animationDelay: `${Math.min(idx * 50, 350)}ms` }}
+                      className="group flex flex-col justify-between text-left rounded-2xl border border-[#C8D8EE] dark:border-[#223863] bg-[#FFFFFF] dark:bg-[#13203A] hover:border-[#60A5FA]/70 dark:hover:border-[#4B79CE] hover:bg-[#F7FAFF] dark:hover:bg-[#172746] hover:-translate-y-1 hover:shadow-[0_12px_28px_rgba(29,78,216,0.12)] dark:hover:shadow-[0_14px_30px_rgba(0,0,0,0.4)] p-5 min-h-[144px] transition-all duration-200 active:scale-[0.98] animate-neo-card-pop"
                     >
                       <div>
-                        <h3 className="text-[15.5px] font-semibold text-[#0F1B33] dark:text-[#EEF4FF] leading-snug truncate">
+                        <h3 className="text-[15.5px] font-semibold text-[#0F1B33] dark:text-[#EEF4FF] leading-snug truncate group-hover:text-[#1D4ED8] dark:group-hover:text-[#93C5FD] transition-colors">
                           {project.name}
                         </h3>
                         <p className="mt-1.5 text-[13px] text-[#4D658F] dark:text-[#89A9DC] line-clamp-2 leading-relaxed">

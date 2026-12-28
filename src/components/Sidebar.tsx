@@ -22,6 +22,7 @@ import {
 import type { AppView, Conversation, ThemeMode } from '../types/chat';
 import { groupConversations } from '../utils/storage';
 import { NeoMark } from './NeoMark';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface SidebarProps {
   conversations: Conversation[];
@@ -403,6 +404,8 @@ export function Sidebar({
             <Pencil className="w-3.5 h-3.5 opacity-60 shrink-0" />
           </button>
         )}
+
+        <PWAInstallButton />
 
         <button
           type="button"

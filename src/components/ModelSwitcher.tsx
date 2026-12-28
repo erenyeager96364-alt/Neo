@@ -90,7 +90,7 @@ export function ModelSwitcher({
                 </p>
               </div>
               {active && (
-                <Check className="w-4 h-4 text-[#1D4ED8] dark:text-[#93C5FD] shrink-0 mt-0.5" />
+                <Check className="w-4 h-4 text-[#1D4ED8] dark:text-[#93C5FD] shrink-0 mt-0.5 animate-neo-icon-pop" />
               )}
             </button>
           );
@@ -133,7 +133,7 @@ export function ModelSwitcher({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={`Current model: ${currentModel.name}. Click to switch models.`}
-        className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-full border text-[13.5px] font-medium transition-colors whitespace-nowrap shrink-0 active:scale-[0.98] ${
+        className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-full border text-[13.5px] font-medium transition-all duration-200 whitespace-nowrap shrink-0 hover:scale-[1.03] active:scale-95 ${
           open
             ? 'border-[#8BA9D6] dark:border-[#476BB0] bg-[#DCE9FF] dark:bg-[#1C3360] text-[#1D4ED8] dark:text-[#EEF4FF]'
             : 'border-[#C8D8EE] dark:border-[#274173] bg-[#FFFFFF]/80 dark:bg-[#13203A]/85 text-[#0F1B33] dark:text-[#EEF4FF] hover:bg-[#E6EEF9] dark:hover:bg-[#1B2F56]'
@@ -150,7 +150,7 @@ export function ModelSwitcher({
 
       {/* Desktop dropdown */}
       {open && (
-        <div className="hidden sm:block absolute left-0 top-full mt-2 z-50 w-[332px] max-w-[calc(100vw-24px)] rounded-2xl border border-[#BED1EB] dark:border-[#2D4980] bg-[#FFFFFF] dark:bg-[#162542] shadow-2xl overflow-hidden animate-neo-pop-down">
+        <div className="hidden sm:block absolute left-0 top-full mt-2 z-50 w-[332px] max-w-[calc(100vw-24px)] rounded-2xl border border-[#BED1EB] dark:border-[#2D4980] bg-[#FFFFFF] dark:bg-[#162542] shadow-2xl overflow-hidden animate-neo-pop-down origin-top-left">
           {content}
         </div>
       )}

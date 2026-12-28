@@ -79,14 +79,14 @@ export function ContextWindowButton({
           {systemPct > 0 && (
             <div
               style={{ width: `${Math.max(systemPct, 0.8)}%` }}
-              className="h-full bg-[#64748B] dark:bg-[#6B88BA]"
+              className="h-full bg-[#64748B] dark:bg-[#6B88BA] transition-[width] duration-500 ease-out"
               title="System & project instructions"
             />
           )}
           {msgPct > 0 && (
             <div
               style={{ width: `${Math.max(msgPct, 0.8)}%` }}
-              className={`h-full ${
+              className={`h-full transition-[width] duration-500 ease-out ${
                 isCritical
                   ? 'bg-[#DC2626]'
                   : isHigh
@@ -99,7 +99,7 @@ export function ContextWindowButton({
           {attPct > 0 && (
             <div
               style={{ width: `${Math.max(attPct, 0.8)}%` }}
-              className="h-full bg-[#0EA5E9] dark:bg-[#38BDF8]"
+              className="h-full bg-[#0EA5E9] dark:bg-[#38BDF8] transition-[width] duration-500 ease-out"
               title="Attachments"
             />
           )}
@@ -178,7 +178,7 @@ export function ContextWindowButton({
         aria-expanded={open}
         aria-label={`Context window: ${displayPercent} of ${stats.capacityLabel} used`}
         title={`Context window: ${formatTokenCount(stats.usedTokens)} / ${stats.capacityLabel} (${displayPercent})`}
-        className={`inline-flex items-center gap-1.5 h-9 px-2 sm:px-2.5 rounded-full transition-colors shrink-0 active:scale-95 ${
+        className={`inline-flex items-center gap-1.5 h-9 px-2 sm:px-2.5 rounded-full transition-all duration-200 shrink-0 hover:scale-105 active:scale-95 ${
           open
             ? 'bg-[#DCE9FF] dark:bg-[#1C3360] text-[#1D4ED8] dark:text-[#93C5FD]'
             : 'text-[#1D4ED8] dark:text-[#60A5FA] hover:bg-[#DAE5F5] dark:hover:bg-[#1C2F54]'
@@ -214,7 +214,7 @@ export function ContextWindowButton({
 
       {/* Desktop popover */}
       {open && (
-        <div className="hidden sm:block absolute right-0 top-full mt-2 z-50 w-[300px] max-w-[calc(100vw-24px)] rounded-2xl border border-[#BED1EB] dark:border-[#2D4980] bg-[#FFFFFF] dark:bg-[#162542] shadow-2xl overflow-hidden animate-neo-pop-down">
+        <div className="hidden sm:block absolute right-0 top-full mt-2 z-50 w-[300px] max-w-[calc(100vw-24px)] rounded-2xl border border-[#BED1EB] dark:border-[#2D4980] bg-[#FFFFFF] dark:bg-[#162542] shadow-2xl overflow-hidden animate-neo-pop-down origin-top-right">
           {panelContent}
         </div>
       )}

@@ -64,7 +64,7 @@ export function MessageItem({
 
   if (message.role === 'user') {
     return (
-      <div className="group flex flex-col items-end w-full animate-neo-msg-in">
+      <div className="group flex flex-col items-end w-full animate-neo-msg-user-in">
         {isEditing ? (
           <div className="w-full max-w-[85%] rounded-2xl border border-[#1D4ED8] dark:border-[#3B82F6] bg-[#FFFFFF] dark:bg-[#162542] p-3">
             <textarea
@@ -261,8 +261,16 @@ export function MessageItem({
   );
 
   return (
-    <div className="group flex items-start gap-3.5 w-full animate-neo-msg-in">
-      <NeoMark className="mt-0.5 w-7 h-7" />
+    <div className="group flex items-start gap-3.5 w-full animate-neo-msg-ai-in">
+      <div className={`relative shrink-0 mt-0.5 ${isStreaming ? 'animate-neo-float' : ''}`}>
+        {isStreaming && (
+          <div
+            aria-hidden="true"
+            className="absolute -inset-1.5 rounded-full bg-[#3B82F6]/25 blur-md animate-neo-halo"
+          />
+        )}
+        <NeoMark className="relative w-7 h-7" />
+      </div>
 
       <div className="flex-1 min-w-0">
         {/* Optional collapsible reasoning block (only when real server thought deltas arrive) */}
@@ -282,20 +290,21 @@ export function MessageItem({
               <span>Reasoning</span>
             </button>
             {thoughtOpen && (
-              <div className="px-3.5 pb-3 pt-1 text-[13px] leading-[1.6] text-[#3B527D] dark:text-[#89A9DC] whitespace-pre-wrap border-t border-[#CEDCF0] dark:border-[#20355E]">
+              <div className="px-3.5 pb-3 pt-1 text-[13px] leading-[1.6] text-[#3B527D] dark:text-[#89A9DC] whitespace-pre-wrap border-t border-[#CEDCF0] dark:border-[#20355E] animate-neo-slide-down">
                 {message.thought}
               </div>
             )}
           </div>
         )}
 
-        {/* Loading shimmer while waiting for first token */}
+        {/* Animated equalizer wave while waiting for first token */}
         {isWaitingForFirstToken && (
-          <div className="flex items-center gap-2.5 py-2 text-[14px]">
-            <span className="inline-flex items-center gap-1" aria-hidden="true">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#1D4ED8] dark:bg-[#60A5FA] animate-bounce [animation-delay:-0.2s]" />
-              <span className="w-1.5 h-1.5 rounded-full bg-[#1D4ED8] dark:bg-[#60A5FA] animate-bounce [animation-delay:-0.1s]" />
-              <span className="w-1.5 h-1.5 rounded-full bg-[#1D4ED8] dark:bg-[#60A5FA] animate-bounce" />
+          <div className="flex items-center gap-3 py-2 text-[14px] animate-neo-fade-up">
+            <span className="inline-flex items-center gap-[3px] h-4" aria-hidden="true">
+              <span className="w-[3px] h-full rounded-full bg-[#1D4ED8] dark:bg-[#60A5FA] animate-neo-wave [animation-delay:-0.36s]" />
+              <span className="w-[3px] h-full rounded-full bg-[#2563EB] dark:bg-[#93C5FD] animate-neo-wave [animation-delay:-0.24s]" />
+              <span className="w-[3px] h-full rounded-full bg-[#3B82F6] dark:bg-[#60A5FA] animate-neo-wave [animation-delay:-0.12s]" />
+              <span className="w-[3px] h-full rounded-full bg-[#60A5FA] dark:bg-[#3B82F6] animate-neo-wave" />
             </span>
             <span className="neo-shimmer-text font-medium">{waitingLabel}</span>
           </div>
@@ -358,7 +367,7 @@ export function MessageItem({
                 >
                   {copied ? (
                     <>
-                      <Check className="w-3.5 h-3.5 text-[#1D6B4A] dark:text-[#6EC59C]" />
+                      <Check className="w-3.5 h-3.5 text-[#1D6B4A] dark:text-[#6EC59C] animate-neo-icon-pop" />
                       <span>Copied</span>
                     </>
                   ) : (
@@ -374,11 +383,11 @@ export function MessageItem({
                 <button
                   type="button"
                   onClick={onRegenerate}
-                  className="inline-flex items-center justify-center w-7 h-7 rounded-md text-[#4D658F] dark:text-[#7492C5] hover:text-[#0F1B33] dark:hover:text-[#E1EBFF] hover:bg-[#DAE5F5] dark:hover:bg-[#1C2F54] transition-colors"
+                  className="group/regen inline-flex items-center justify-center w-7 h-7 rounded-md text-[#4D658F] dark:text-[#7492C5] hover:text-[#0F1B33] dark:hover:text-[#E1EBFF] hover:bg-[#DAE5F5] dark:hover:bg-[#1C2F54] transition-all active:scale-90"
                   aria-label="Regenerate response"
                   title="Regenerate"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
+                  <RotateCcw className="w-3.5 h-3.5 transition-transform duration-300 group-hover/regen:-rotate-180" />
                 </button>
               )}
 
@@ -389,9 +398,9 @@ export function MessageItem({
                     onClick={() =>
                       onFeedback(message.id, message.feedback === 'up' ? null : 'up')
                     }
-                    className={`inline-flex items-center justify-center w-7 h-7 rounded-md transition-colors ${
+                    className={`inline-flex items-center justify-center w-7 h-7 rounded-md transition-all active:scale-90 ${
                       message.feedback === 'up'
-                        ? 'text-[#1D4ED8] dark:text-[#60A5FA] bg-[#DCE9FF] dark:bg-[#183268]'
+                        ? 'text-[#1D4ED8] dark:text-[#60A5FA] bg-[#DCE9FF] dark:bg-[#183268] animate-neo-icon-pop'
                         : 'text-[#4D658F] dark:text-[#7492C5] hover:text-[#0F1B33] dark:hover:text-[#E1EBFF] hover:bg-[#DAE5F5] dark:hover:bg-[#1C2F54]'
                     }`}
                     aria-label="Helpful response"
@@ -404,9 +413,9 @@ export function MessageItem({
                     onClick={() =>
                       onFeedback(message.id, message.feedback === 'down' ? null : 'down')
                     }
-                    className={`inline-flex items-center justify-center w-7 h-7 rounded-md transition-colors ${
+                    className={`inline-flex items-center justify-center w-7 h-7 rounded-md transition-all active:scale-90 ${
                       message.feedback === 'down'
-                        ? 'text-[#B42318] dark:text-[#F07D73] bg-[#FEECEB] dark:bg-[#3A2221]'
+                        ? 'text-[#B42318] dark:text-[#F07D73] bg-[#FEECEB] dark:bg-[#3A2221] animate-neo-icon-pop'
                         : 'text-[#4D658F] dark:text-[#7492C5] hover:text-[#0F1B33] dark:hover:text-[#E1EBFF] hover:bg-[#DAE5F5] dark:hover:bg-[#1C2F54]'
                     }`}
                     aria-label="Needs improvement"
@@ -449,7 +458,7 @@ export function MessageItem({
             </div>
 
             {sourcesOpen && validSources.length > 0 && (
-              <div className="mt-2.5 rounded-2xl border border-[#C8D8EE] dark:border-[#243B69] bg-[#FFFFFF] dark:bg-[#13203A] p-2.5 space-y-1 animate-neo-fade-up">
+              <div className="mt-2.5 rounded-2xl border border-[#C8D8EE] dark:border-[#243B69] bg-[#FFFFFF] dark:bg-[#13203A] p-2.5 space-y-1 animate-neo-slide-down">
                 {validSources.map((src, idx) => {
                   const safeHref = sanitizeUrl(src.url);
                   const domain = getDomainFromUrl(src.url);
@@ -460,7 +469,8 @@ export function MessageItem({
                       target="_blank"
                       rel="noopener noreferrer"
                       referrerPolicy="no-referrer"
-                      className="flex items-center justify-between gap-3 px-2.5 py-2 rounded-xl hover:bg-[#EDF3FC] dark:hover:bg-[#1C2F54] transition-colors group/src"
+                      style={{ animationDelay: `${Math.min(idx * 40, 240)}ms` }}
+                      className="flex items-center justify-between gap-3 px-2.5 py-2 rounded-xl hover:bg-[#EDF3FC] dark:hover:bg-[#1C2F54] hover:translate-x-0.5 transition-all duration-200 group/src animate-neo-fade-up"
                     >
                       <div className="min-w-0">
                         <div className="text-[13px] font-medium text-[#0F1B33] dark:text-[#E1EBFF] truncate">
@@ -470,7 +480,7 @@ export function MessageItem({
                           {domain}
                         </div>
                       </div>
-                      <ExternalLink className="w-3.5 h-3.5 shrink-0 text-[#5E759D] dark:text-[#7F9FD4] group-hover/src:text-[#1D4ED8] dark:group-hover/src:text-[#60A5FA]" />
+                      <ExternalLink className="w-3.5 h-3.5 shrink-0 text-[#5E759D] dark:text-[#7F9FD4] group-hover/src:text-[#1D4ED8] dark:group-hover/src:text-[#60A5FA] group-hover/src:translate-x-0.5 group-hover/src:-translate-y-0.5 transition-transform" />
                     </a>
                   );
                 })}

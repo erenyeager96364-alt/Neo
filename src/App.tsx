@@ -67,6 +67,7 @@ import { ProjectsView } from './components/ProjectsView';
 import { ArtifactsGallery } from './components/ArtifactsGallery';
 import { ModelSwitcher } from './components/ModelSwitcher';
 import { ContextWindowButton } from './components/ContextWindowButton';
+import { OfflineIndicator } from './components/OfflineIndicator';
 
 interface StreamEventPayload {
   type: 'delta' | 'thought' | 'sources' | 'notice' | 'done' | 'error';
@@ -601,20 +602,35 @@ export default function App() {
         });
 
         if (!response.ok) {
-          let errMsg = 'Unable to reach Neo right now. Please try again.';
-          try {
-            const errJson = (await response.json()) as {
-              error?: string;
-              neoToAiExpired?: boolean;
-            };
-            if (errJson.neoToAiExpired) {
-              setNeoToAiRemainingMs(0);
+          let errMsg =
+            response.status === 404 || response.status === 405
+              ? "Neo's backend isn't running on this host. Reinstall Neo from the published full-stack app link."
+              : 'Unable to reach Neo right now. Please try again.';
+          const contentType = response.headers.get('content-type') || '';
+          if (contentType.includes('application/json')) {
+            try {
+              const errJson = (await response.json()) as {
+                error?: string;
+                neoToAiExpired?: boolean;
+              };
+              if (errJson.neoToAiExpired) {
+                setNeoToAiRemainingMs(0);
+              }
+              if (errJson.error) errMsg = errJson.error;
+            } catch {
+              // Keep status-appropriate default message
             }
-            if (errJson.error) errMsg = errJson.error;
-          } catch {
-            // Use default message
           }
           updateAssistant({ error: errMsg });
+          return;
+        }
+
+        const resContentType = response.headers.get('content-type') || '';
+        if (!resContentType.includes('text/event-stream')) {
+          updateAssistant({
+            error:
+              "Neo's backend isn't available on this host. Open and reinstall Neo from the published app link.",
+          });
           return;
         }
 
@@ -1070,6 +1086,7 @@ export default function App() {
 
   return (
     <div className="flex h-dvh w-full max-w-full overflow-hidden bg-[#F0F5FC] dark:bg-[#0B1220] text-[#0F1B33] dark:text-[#E1EBFF]">
+      <OfflineIndicator />
       {showSplash && <LoadingScreen onDone={() => setShowSplash(false)} />}
       {!showSplash && !neoToAiActive && showNamePrompt && (
         <NamePrompt
@@ -1233,9 +1250,9 @@ export default function App() {
                 title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
               >
                 {theme === 'dark' ? (
-                  <Sun className="w-[18px] h-[18px]" />
+                  <Sun key="sun" className="w-[18px] h-[18px] animate-neo-theme-spin" />
                 ) : (
-                  <Moon className="w-[18px] h-[18px]" />
+                  <Moon key="moon" className="w-[18px] h-[18px] animate-neo-theme-spin" />
                 )}
               </button>
 
@@ -1292,6 +1309,10 @@ export default function App() {
           )}
 
           {/* Main view body */}
+          <div
+            key={activeView}
+            className="flex-1 min-h-0 flex flex-col relative overflow-hidden animate-neo-view-in"
+          >
           {activeView === 'coden' ? (
             <div className="flex-1 min-h-0 flex flex-col overflow-hidden pb-[74px]">
               <CodenWorkspace
@@ -1376,7 +1397,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => scrollToBottom('smooth')}
-                      className="absolute bottom-[154px] left-1/2 -translate-x-1/2 z-20 inline-flex items-center justify-center w-9 h-9 rounded-full border border-[#C8D8EE] dark:border-[#2D4980] bg-[#FFFFFF] dark:bg-[#162542] text-[#263B63] dark:text-[#BDD1F5] shadow-md hover:bg-[#EBF1FA] dark:hover:bg-[#253D6C] transition-colors"
+                      className="absolute bottom-[154px] left-1/2 -translate-x-1/2 z-20 inline-flex items-center justify-center w-9 h-9 rounded-full border border-[#C8D8EE] dark:border-[#2D4980] bg-[#FFFFFF] dark:bg-[#162542] text-[#263B63] dark:text-[#BDD1F5] shadow-md hover:bg-[#EBF1FA] dark:hover:bg-[#253D6C] hover:scale-110 active:scale-95 transition-all duration-200 animate-neo-scroll-btn"
                       aria-label="Scroll to latest message"
                     >
                       <ArrowDown className="w-4 h-4" />
@@ -1419,6 +1440,7 @@ export default function App() {
               </div>
             </div>
           )}
+          </div>
 
           {/* Persistent centered floating Bottom Navigation Pill */}
           <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 px-3 sm:px-4 pt-1 pb-[max(env(safe-area-inset-bottom),10px)]">

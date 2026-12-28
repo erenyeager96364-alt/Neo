@@ -63,19 +63,25 @@ export function NamePrompt({
         )}
 
         <div className="flex flex-col items-center text-center">
-          <NeoMark className="w-14 h-14 mb-5" />
+          <div className="relative flex items-center justify-center w-20 h-20 mb-4">
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 rounded-full bg-[#1D4ED8]/15 dark:bg-[#3B82F6]/22 blur-xl animate-neo-halo"
+            />
+            <NeoMark className="relative w-14 h-14 animate-neo-float" />
+          </div>
           <h2
             id="neo-name-prompt-title"
-            className="font-editorial text-[28px] leading-[1.15] tracking-[-0.025em] text-[#0F1B33] dark:text-[#EEF4FF] text-balance"
+            className="font-editorial text-[28px] leading-[1.15] tracking-[-0.025em] text-[#0F1B33] dark:text-[#EEF4FF] text-balance animate-neo-word-reveal [animation-delay:60ms]"
           >
             {initialName ? 'Update your name' : 'What should Neo call you?'}
           </h2>
-          <p className="mt-2 text-[14px] leading-relaxed text-[#4D658F] dark:text-[#89A9DC]">
+          <p className="mt-2 text-[14px] leading-relaxed text-[#4D658F] dark:text-[#89A9DC] animate-neo-fade-up [animation-delay:140ms]">
             Used to personalize your greetings and opening conversations.
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-6 space-y-3">
+        <form onSubmit={handleSubmit} className="mt-6 space-y-3 animate-neo-fade-up [animation-delay:200ms]">
           <input
             ref={inputRef}
             type="text"

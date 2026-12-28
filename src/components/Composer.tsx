@@ -545,12 +545,12 @@ export function Composer({
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
         onClick={(e) => e.stopPropagation()}
-        className={`relative border bg-[#FFFFFF] dark:bg-[#13203A] transition-all duration-200 shadow-[0_8px_28px_rgba(15,27,51,0.08)] dark:shadow-[0_10px_34px_rgba(0,0,0,0.45)] ${
+        className={`relative border bg-[#FFFFFF] dark:bg-[#13203A] transition-all duration-300 shadow-[0_8px_28px_rgba(15,27,51,0.08)] dark:shadow-[0_10px_34px_rgba(0,0,0,0.45)] animate-neo-composer-float ${
           expandedShape ? 'rounded-3xl' : 'rounded-full'
         } ${
           isDragging
-            ? 'border-[#1D4ED8] dark:border-[#3B82F6] ring-2 ring-[#1D4ED8]/15 dark:ring-[#3B82F6]/25'
-            : 'border-[#C8D8EE] dark:border-[#274173] focus-within:border-[#8BA9D6] dark:focus-within:border-[#476BB0]'
+            ? 'border-[#1D4ED8] dark:border-[#3B82F6] ring-4 ring-[#1D4ED8]/20 dark:ring-[#3B82F6]/30 scale-[1.015]'
+            : 'border-[#C8D8EE] dark:border-[#274173] focus-within:border-[#60A5FA] dark:focus-within:border-[#4B79CE] focus-within:shadow-[0_12px_36px_rgba(29,78,216,0.14)] dark:focus-within:shadow-[0_12px_38px_rgba(59,130,246,0.2)]'
         }`}
       >
         {/* Attachment previews above the input bar */}
@@ -660,45 +660,61 @@ export function Composer({
           {/* Right action buttons: Mic + Send/Stop */}
           <div className="flex items-center gap-1.5 shrink-0">
             {speechSupported && !isStreaming && (
-              <button
-                type="button"
-                onClick={toggleVoiceInput}
-                aria-label={isListening ? 'Stop voice input' : 'Voice input'}
-                title={isListening ? 'Listening… tap to stop' : 'Speak to type'}
-                className={`inline-flex items-center justify-center w-10 h-10 rounded-full transition-all duration-150 active:scale-95 ${
-                  isListening
-                    ? 'bg-[#1D4ED8] text-white dark:bg-[#3B82F6] ring-4 ring-[#3B82F6]/25'
-                    : 'bg-[#EDF3FC] dark:bg-[#1C2F54] text-[#263B63] dark:text-[#C5D8F7] hover:bg-[#DCE9FF] dark:hover:bg-[#253D6C]'
-                }`}
-              >
-                <Mic className="w-[18px] h-[18px]" />
-              </button>
+              <div className="relative shrink-0">
+                {isListening && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 rounded-full border-2 border-[#3B82F6] animate-neo-ripple"
+                  />
+                )}
+                <button
+                  type="button"
+                  onClick={toggleVoiceInput}
+                  aria-label={isListening ? 'Stop voice input' : 'Voice input'}
+                  title={isListening ? 'Listening… tap to stop' : 'Speak to type'}
+                  className={`relative inline-flex items-center justify-center w-10 h-10 rounded-full transition-all duration-200 active:scale-90 ${
+                    isListening
+                      ? 'bg-[#1D4ED8] text-white dark:bg-[#3B82F6] scale-105'
+                      : 'bg-[#EDF3FC] dark:bg-[#1C2F54] text-[#263B63] dark:text-[#C5D8F7] hover:bg-[#DCE9FF] dark:hover:bg-[#253D6C] hover:scale-105'
+                  }`}
+                >
+                  {isListening ? (
+                    <span className="inline-flex items-center gap-[2.5px] h-4" aria-hidden="true">
+                      <span className="w-[2.5px] h-full rounded-full bg-white animate-neo-wave [animation-delay:-0.25s]" />
+                      <span className="w-[2.5px] h-full rounded-full bg-white animate-neo-wave [animation-delay:-0.12s]" />
+                      <span className="w-[2.5px] h-full rounded-full bg-white animate-neo-wave" />
+                    </span>
+                  ) : (
+                    <Mic className="w-[18px] h-[18px]" />
+                  )}
+                </button>
+              </div>
             )}
 
             {isStreaming ? (
               <button
                 type="button"
                 onClick={onStop}
-                className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#0F1B33] dark:bg-[#EEF4FF] text-[#FFFFFF] dark:text-[#0B1220] hover:opacity-90 transition-all active:scale-95 shrink-0"
+                className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#0F1B33] dark:bg-[#EEF4FF] text-[#FFFFFF] dark:text-[#0B1220] hover:scale-105 transition-all active:scale-90 shrink-0"
                 aria-label="Stop generating"
                 title="Stop generating"
               >
-                <Square className="w-3.5 h-3.5 fill-current" />
+                <Square className="w-3.5 h-3.5 fill-current animate-neo-icon-pop" />
               </button>
             ) : (
               <button
                 type="button"
                 onClick={onSubmit}
                 disabled={!canSend}
-                className={`inline-flex items-center justify-center w-10 h-10 rounded-full transition-all active:scale-95 shrink-0 ${
+                className={`group/send inline-flex items-center justify-center w-10 h-10 rounded-full transition-all duration-200 active:scale-90 shrink-0 ${
                   canSend
-                    ? 'bg-[#0F1B33] hover:bg-[#1D4ED8] dark:bg-[#EEF4FF] dark:hover:bg-[#DCE9FF] text-[#FFFFFF] dark:text-[#0B1220] shadow-xs'
+                    ? 'bg-[#0F1B33] hover:bg-[#1D4ED8] dark:bg-[#EEF4FF] dark:hover:bg-[#60A5FA] text-[#FFFFFF] dark:text-[#0B1220] shadow-xs hover:scale-105 hover:shadow-[0_4px_16px_rgba(29,78,216,0.35)]'
                     : 'bg-[#DCE6F5] dark:bg-[#20355E] text-[#7D93B8] dark:text-[#6686BA]'
                 }`}
                 aria-label="Send message"
                 title="Send message"
               >
-                <ArrowUp className="w-[19px] h-[19px] stroke-[2.25]" />
+                <ArrowUp className="w-[19px] h-[19px] stroke-[2.25] transition-transform duration-200 group-hover/send:-translate-y-0.5" />
               </button>
             )}
           </div>
