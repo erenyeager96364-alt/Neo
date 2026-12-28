@@ -12,14 +12,7 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: [
-          'pwa-192x192.png',
-          'pwa-512x512.png',
-          'pwa-maskable-512x512.png',
-          'apple-touch-icon.png',
-          'assets/neo-mark-dark.png',
-          'assets/neo-mark-light.png',
-        ],
+        useCredentials: true,
         manifest: {
           id: '/',
           name: 'Neo',
@@ -93,8 +86,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
-          type: 'module',
+          enabled: false,
         },
       }),
       // Copies src/assets into dist/ so root-relative URLs like

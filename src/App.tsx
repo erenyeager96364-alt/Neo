@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   Bot,
@@ -58,8 +58,12 @@ import { Sidebar } from './components/Sidebar';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import { MessageItem } from './components/MessageItem';
 import { Composer } from './components/Composer';
-import { ArtifactPanel } from './components/ArtifactPanel';
-import { CodenWorkspace } from './components/CodenWorkspace';
+const ArtifactPanel = lazy(() =>
+  import('./components/ArtifactPanel').then((m) => ({ default: m.ArtifactPanel }))
+);
+const CodenWorkspace = lazy(() =>
+  import('./components/CodenWorkspace').then((m) => ({ default: m.CodenWorkspace }))
+);
 import { LoadingScreen } from './components/LoadingScreen';
 import { NamePrompt } from './components/NamePrompt';
 import { BottomNav } from './components/BottomNav';
@@ -1315,19 +1319,27 @@ export default function App() {
           >
           {activeView === 'coden' ? (
             <div className="flex-1 min-h-0 flex flex-col overflow-hidden pb-[74px]">
-              <CodenWorkspace
-                files={codenFiles}
-                onFilesChange={setCodenFiles}
-                model={model}
-                onModelChange={handleSelectModel}
-                effort={effort}
-                onEffortChange={setEffort}
-                darkMode={theme === 'dark'}
-                neoToAiMode={neoToAiActive}
-                neoToAiSessionId={neoToAiSession?.sessionId}
-                conversationDisabled={neoToAiExpired}
-                onNeoToAiExpired={() => setNeoToAiRemainingMs(0)}
-              />
+              <Suspense
+                fallback={
+                  <div className="flex-1 flex items-center justify-center text-[13px] text-[#5E759D] dark:text-[#7F9FD4]">
+                    Loading Coden…
+                  </div>
+                }
+              >
+                <CodenWorkspace
+                  files={codenFiles}
+                  onFilesChange={setCodenFiles}
+                  model={model}
+                  onModelChange={handleSelectModel}
+                  effort={effort}
+                  onEffortChange={setEffort}
+                  darkMode={theme === 'dark'}
+                  neoToAiMode={neoToAiActive}
+                  neoToAiSessionId={neoToAiSession?.sessionId}
+                  conversationDisabled={neoToAiExpired}
+                  onNeoToAiExpired={() => setNeoToAiRemainingMs(0)}
+                />
+              </Suspense>
             </div>
           ) : activeView === 'projects' ? (
             <ProjectsView
@@ -1461,17 +1473,25 @@ export default function App() {
         {/* Desktop side-by-side Artifact Canvas */}
         {(activeView === 'chat' || activeView === 'artifacts') && activeArtifact && (
           <div className="hidden lg:flex h-full shrink-0">
-            <ArtifactPanel
-              artifact={activeArtifact}
-              allArtifacts={
-                conversationArtifacts.some((a) => a.id === activeArtifact.id)
-                  ? conversationArtifacts
-                  : [...conversationArtifacts, activeArtifact]
+            <Suspense
+              fallback={
+                <div className="w-[460px] max-w-[46vw] h-full border-l border-[#C8D8EE] dark:border-[#243B69] bg-[#F6F9FE] dark:bg-[#0F1A2E] flex items-center justify-center text-[13px] text-[#5E759D] dark:text-[#7F9FD4]">
+                  Loading Canvas…
+                </div>
               }
-              darkMode={theme === 'dark'}
-              onSelectArtifact={setActiveArtifact}
-              onClose={() => setActiveArtifact(null)}
-            />
+            >
+              <ArtifactPanel
+                artifact={activeArtifact}
+                allArtifacts={
+                  conversationArtifacts.some((a) => a.id === activeArtifact.id)
+                    ? conversationArtifacts
+                    : [...conversationArtifacts, activeArtifact]
+                }
+                darkMode={theme === 'dark'}
+                onSelectArtifact={setActiveArtifact}
+                onClose={() => setActiveArtifact(null)}
+              />
+            </Suspense>
           </div>
         )}
 
@@ -1484,17 +1504,25 @@ export default function App() {
               aria-hidden="true"
             />
             <div className="relative z-10 ml-auto w-full max-w-[600px] h-full">
-              <ArtifactPanel
-                artifact={activeArtifact}
-                allArtifacts={
-                  conversationArtifacts.some((a) => a.id === activeArtifact.id)
-                    ? conversationArtifacts
-                    : [...conversationArtifacts, activeArtifact]
+              <Suspense
+                fallback={
+                  <div className="w-full h-full bg-[#F6F9FE] dark:bg-[#0F1A2E] flex items-center justify-center text-[13px] text-[#5E759D] dark:text-[#7F9FD4]">
+                    Loading Canvas…
+                  </div>
                 }
-                darkMode={theme === 'dark'}
-                onSelectArtifact={setActiveArtifact}
-                onClose={() => setActiveArtifact(null)}
-              />
+              >
+                <ArtifactPanel
+                  artifact={activeArtifact}
+                  allArtifacts={
+                    conversationArtifacts.some((a) => a.id === activeArtifact.id)
+                      ? conversationArtifacts
+                      : [...conversationArtifacts, activeArtifact]
+                  }
+                  darkMode={theme === 'dark'}
+                  onSelectArtifact={setActiveArtifact}
+                  onClose={() => setActiveArtifact(null)}
+                />
+              </Suspense>
             </div>
           </div>
         )}

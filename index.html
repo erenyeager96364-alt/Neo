@@ -9,7 +9,6 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Neo" />
     <title>Neo — AI Assistant for Code & Reasoning</title>
-    <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <meta name="description" content="An AI workspace for code analysis, writing, 3D modeling, and complex problem-solving with live code canvas." />
@@ -97,6 +96,22 @@
         0% { transform: translateX(-100%); }
         100% { transform: translateX(180%); }
       }
+      #neo-boot-retry {
+        display: none;
+        margin-top: 20px;
+        padding: 10px 20px;
+        border-radius: 999px;
+        border: 1px solid rgba(96, 165, 250, 0.35);
+        background: rgba(29, 78, 216, 0.2);
+        color: #EEF4FF;
+        font-size: 13px;
+        font-weight: 500;
+        cursor: pointer;
+      }
+      html:not(.dark) #neo-boot-retry {
+        color: #1D4ED8;
+        background: rgba(29, 78, 216, 0.08);
+      }
     </style>
   </head>
   <body class="bg-[#F0F5FC] text-[#0F1B33] dark:bg-[#0B1220] dark:text-[#E1EBFF] antialiased selection:bg-[#1D4ED8]/20 dark:selection:bg-[#3B82F6]/30">
@@ -106,8 +121,26 @@
       <div class="boot-title">Neo</div>
       <div class="boot-sub">Aether AI Corp.</div>
       <div class="boot-track"><div class="boot-bar"></div></div>
+      <button id="neo-boot-retry" type="button" onclick="window.location.reload()">Tap to reload</button>
     </div>
     <div id="root"></div>
+    <script>
+      (function () {
+        var shown = false;
+        function showRetry() {
+          if (shown) return;
+          var splash = document.getElementById('neo-boot-splash');
+          var btn = document.getElementById('neo-boot-retry');
+          if (splash && btn) {
+            shown = true;
+            btn.style.display = 'inline-flex';
+          }
+        }
+        window.addEventListener('error', showRetry);
+        window.addEventListener('unhandledrejection', showRetry);
+        setTimeout(showRetry, 12000);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -681,6 +681,32 @@ app.get('/api/session-context', (req: Request, res: Response) => {
   res.json({ isExternalAi: isServerAiRequest(req) });
 });
 
+app.get('/manifest.webmanifest', (_req: Request, res: Response) => {
+  const builtManifest = path.resolve(__dirname, 'dist', 'manifest.webmanifest');
+  res.setHeader('Content-Type', 'application/manifest+json');
+  if (fs.existsSync(builtManifest)) {
+    res.sendFile(builtManifest);
+    return;
+  }
+  res.json({
+    id: '/',
+    name: 'Neo',
+    short_name: 'Neo',
+    description: 'An AI workspace for code analysis, writing, 3D modeling, and problem-solving.',
+    start_url: '/',
+    scope: '/',
+    display: 'standalone',
+    orientation: 'portrait-primary',
+    background_color: '#0B1220',
+    theme_color: '#0B1220',
+    icons: [
+      { src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: '/pwa-maskable-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ],
+  });
+});
+
 app.post('/api/chat', async (req: Request, res: Response) => {
   const parsed = chatRequestSchema.safeParse(req.body);
   if (!parsed.success) {
