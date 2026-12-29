@@ -1,3 +1,5 @@
+import { Box, Check } from 'lucide-react';
+import { NEO_MODELS, type NeoMode, type NeoModelId } from '../types/chat';
 import { getGreeting } from '../utils/storage';
 import { NeoMark } from './NeoMark';
 
@@ -7,6 +9,10 @@ interface WelcomeScreenProps {
   projectName?: string;
   neoToAiActive?: boolean;
   neoToAiExpired?: boolean;
+  model?: NeoModelId;
+  mode?: NeoMode;
+  onSelectModel?: (model: NeoModelId) => void;
+  onSelectMode?: (mode: NeoMode) => void;
 }
 
 export function WelcomeScreen({
@@ -15,6 +21,10 @@ export function WelcomeScreen({
   projectName,
   neoToAiActive = false,
   neoToAiExpired = false,
+  model = 'onyx',
+  mode = 'general',
+  onSelectModel,
+  onSelectMode,
 }: WelcomeScreenProps) {
   const heading = neoToAiActive ? 'Neo to AI' : getGreeting(userName);
 
@@ -49,11 +59,93 @@ export function WelcomeScreen({
         </h1>
 
         {neoToAiActive ? (
-          <p className="mt-3 text-[13.5px] text-[#5E759D] dark:text-[#89A9DC] animate-neo-fade-up [animation-delay:210ms]">
-            {neoToAiExpired
-              ? 'Conversation disabled after 1-minute limit'
-              : 'Peer AI session · 1-minute conversation limit'}
-          </p>
+          <div className="mt-3 w-full max-w-[520px] animate-neo-fade-up [animation-delay:210ms]">
+            <p className="text-[13.5px] text-[#5E759D] dark:text-[#89A9DC]">
+              {neoToAiExpired
+                ? 'Conversation disabled after 5-minute limit'
+                : 'Peer AI session · 5-minute limit · Choose a model to talk to'}
+            </p>
+
+            {!neoToAiExpired && (
+              <div
+                role="radiogroup"
+                aria-label="Choose a Neo model for this Neo to AI session"
+                className="mt-4 grid grid-cols-2 gap-2 text-left"
+              >
+                {NEO_MODELS.map((item) => {
+                  const selected = model === item.id && mode !== 'omnix';
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      data-neo-model={item.id}
+                      onClick={() => {
+                        onSelectModel?.(item.id);
+                        if (mode === 'omnix') onSelectMode?.('general');
+                      }}
+                      className={`p-3 rounded-xl border transition-all duration-200 ${
+                        selected
+                          ? 'border-[#1D4ED8] dark:border-[#60A5FA] bg-[#DCE9FF] dark:bg-[#183268]'
+                          : 'border-[#C8D8EE] dark:border-[#274173] bg-[#FFFFFF]/80 dark:bg-[#13203A]/85 hover:bg-[#E6EEF9] dark:hover:bg-[#1C2F54]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`text-[13px] font-semibold ${
+                            selected
+                              ? 'text-[#1D4ED8] dark:text-[#93C5FD]'
+                              : 'text-[#0F1B33] dark:text-[#EEF4FF]'
+                          }`}
+                        >
+                          {item.name}
+                        </span>
+                        {selected && (
+                          <Check className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#93C5FD] shrink-0" />
+                        )}
+                      </div>
+                      <p className="mt-0.5 text-[11.5px] text-[#5E759D] dark:text-[#89A9DC] line-clamp-1">
+                        {item.tier} · {item.contextWindowLabel}
+                      </p>
+                    </button>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={mode === 'omnix'}
+                  data-neo-model="omnix"
+                  onClick={() => onSelectMode?.('omnix')}
+                  className={`p-3 rounded-xl border transition-all duration-200 ${
+                    mode === 'omnix'
+                      ? 'border-[#1D4ED8] dark:border-[#60A5FA] bg-[#DCE9FF] dark:bg-[#183268]'
+                      : 'border-[#C8D8EE] dark:border-[#274173] bg-[#FFFFFF]/80 dark:bg-[#13203A]/85 hover:bg-[#E6EEF9] dark:hover:bg-[#1C2F54]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1.5 text-[13px] font-semibold ${
+                        mode === 'omnix'
+                          ? 'text-[#1D4ED8] dark:text-[#93C5FD]'
+                          : 'text-[#0F1B33] dark:text-[#EEF4FF]'
+                      }`}
+                    >
+                      <Box className="w-3.5 h-3.5 shrink-0" />
+                      <span>Neo Omnix</span>
+                    </span>
+                    {mode === 'omnix' && (
+                      <Check className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#93C5FD] shrink-0" />
+                    )}
+                  </div>
+                  <p className="mt-0.5 text-[11.5px] text-[#5E759D] dark:text-[#89A9DC] line-clamp-1">
+                    3D Modeling · .obj / .stl / Three.js
+                  </p>
+                </button>
+              </div>
+            )}
+          </div>
         ) : isIncognito ? (
           <p className="mt-3 text-[13.5px] text-[#5E759D] dark:text-[#89A9DC] animate-neo-fade-up [animation-delay:210ms]">
             Temporary chat · Not saved to history
@@ -61,6 +153,11 @@ export function WelcomeScreen({
         ) : projectName ? (
           <p className="mt-3 text-[13.5px] text-[#5E759D] dark:text-[#89A9DC] animate-neo-fade-up [animation-delay:210ms]">
             Project · {projectName}
+          </p>
+        ) : mode === 'omnix' ? (
+          <p className="mt-3 inline-flex items-center gap-1.5 text-[13.5px] text-[#1D4ED8] dark:text-[#93C5FD] animate-neo-fade-up [animation-delay:210ms]">
+            <Box className="w-4 h-4" />
+            <span>Neo Omnix · 3D modeling mode active</span>
           </p>
         ) : null}
       </div>

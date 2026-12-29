@@ -242,9 +242,12 @@ export function MessageItem({
 
   // Assistant (Neo) response
   const isWaitingForFirstToken = isStreaming && !message.text && !message.thought && !message.error;
-  const modelMeta = message.model
-    ? NEO_MODELS.find((m) => m.id === message.model)
-    : undefined;
+  const modelMeta =
+    message.mode === 'omnix'
+      ? { name: 'NEO Omnix' }
+      : message.model
+        ? NEO_MODELS.find((m) => m.id === message.model)
+        : undefined;
   const effortMeta = message.effort
     ? EFFORT_OPTIONS.find((e) => e.id === message.effort)
     : undefined;

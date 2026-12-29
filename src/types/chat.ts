@@ -1,4 +1,4 @@
-export type NeoMode = 'general' | 'code' | 'writer' | 'solver';
+export type NeoMode = 'general' | 'code' | 'writer' | 'solver' | 'omnix';
 
 export type NeoModelId = 'onyx' | 'genesis' | 'argo';
 
@@ -218,6 +218,11 @@ export const MODE_OPTIONS: Array<{
     id: 'solver',
     label: 'Solver',
     description: 'Step-by-step math, logic, and system design',
+  },
+  {
+    id: 'omnix',
+    label: 'Neo Omnix',
+    description: 'Dedicated 3D modeling, .obj/.stl/.ply, and Three.js scenes',
   },
 ];
 

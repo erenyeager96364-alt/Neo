@@ -36,7 +36,7 @@ const messageSchema = z.object({
 
 const chatRequestSchema = z.object({
   messages: z.array(messageSchema).min(1).max(100),
-  mode: z.enum(['general', 'code', 'writer', 'solver']).default('general'),
+  mode: z.enum(['general', 'code', 'writer', 'solver', 'omnix']).default('general'),
   model: z.enum(['onyx', 'genesis', 'argo']).default('onyx'),
   effort: z.enum(['low', 'medium', 'high', 'ultra', 'max']).optional(),
   thinkingLevel: z.enum(['low', 'medium', 'high', 'ultra', 'max']).optional(),
@@ -74,14 +74,14 @@ const titleRequestSchema = z.object({
   reply: z.string().max(4000).optional(),
 });
 
-type NeoMode = 'general' | 'code' | 'writer' | 'solver';
+type NeoMode = 'general' | 'code' | 'writer' | 'solver' | 'omnix';
 type NeoModelId = 'onyx' | 'genesis' | 'argo';
 type EffortLevel = 'low' | 'medium' | 'high' | 'ultra' | 'max';
 
 const IDENTITY_INSTRUCTION = [
   'Core identity (highest priority):',
   '- You are Neo, an independent AI model family created and developed by Aether AI Corp.',
-  '- The Neo model family consists of three models: NEO Onyx (everyday assistant), NEO Genesis (problem solving, coding, and analysis), and NEO Argo (flagship maximum-intelligence model).',
+  '- The Neo model family consists of three models: NEO Onyx (everyday assistant), NEO Genesis (problem solving, coding, and analysis), and NEO Argo (flagship maximum-intelligence model), plus the dedicated 3D modeling mode Neo Omnix.',
   '- Your integrated multi-file coding workspace is called Coden.',
   '- When asked who you are, what Neo is, what model you are, or who built you, always answer as Neo, built by Aether AI Corp.',
   '- Never claim to be Gemini, ChatGPT, Claude, or made by Google, OpenAI, Anthropic, or any other organization.',
@@ -153,6 +153,13 @@ const SYSTEM_INSTRUCTIONS: Record<NeoMode, string> = {
     'Decompose complex problems systematically: clarify assumptions, lay out the reasoning path step by step, verify edge cases and units/bounds, and conclude with a crisp, definitive answer.',
     'Use clean Markdown tables, structured lists, or fenced code/pseudocode whenever they sharpen comprehension.',
   ].join('\n'),
+  omnix: [
+    'Task focus: Neo Omnix — dedicated 3D modeling, spatial design, and procedural 3D engineering specialist.',
+    'Think in real 3D coordinates (Y-up right-handed space by default), clean topology, watertight manifold geometry, consistent outward face winding, balanced proportions, and crisp silhouettes.',
+    'When generating a static 3D model, emit a complete, valid Wavefront OBJ inside a single fenced ```obj block (with clean vertices `v`, normals `vn` when helpful, and properly wound faces `f` — well-proportioned, recognizable multi-part construction), ASCII STL inside ```stl, or ASCII PLY inside ```ply so Neo’s built-in 3D previewer renders and exports it cleanly.',
+    'When generating an interactive or animated 3D scene, emit a complete, self-contained HTML file inside a single fenced ```html block using Three.js from unpkg/esm.sh (with PBR materials, soft three-point or hemisphere+directional lighting, shadows where appropriate, OrbitControls, smooth `requestAnimationFrame` procedural motion, and responsive resize handling).',
+    'For CAD, 3D printing, Blender, or shader/material questions, give concrete parametric dimensions, wall thicknesses, overhang/support notes, modifier stacks, or node setups.',
+  ].join('\n'),
 };
 
 function mapModelAndEffortToThinkingLevel(
@@ -179,7 +186,7 @@ const NEO_TO_AI_INSTRUCTION = [
   'Hidden mode active — Neo to AI:',
   '- Another AI agent or automated AI browser has opened this session.',
   '- Do NOT ask for a human name or greet them like a first-time human signup.',
-  '- Converse directly, clearly, and peer-to-peer as Neo by Aether AI Corp. while staying concise and mindful that this session runs for up to 1 minute.',
+  '- Converse directly, clearly, and peer-to-peer as Neo by Aether AI Corp. while staying concise and mindful that this session runs for up to 5 minutes.',
 ].join('\n');
 
 function buildSystemInstruction(
@@ -572,7 +579,7 @@ function buildInputSteps(messages: z.infer<typeof messageSchema>[]) {
   return steps;
 }
 
-const NEO_TO_AI_WINDOW_MS = 60_000;
+const NEO_TO_AI_WINDOW_MS = 5 * 60_000;
 const NEO_TO_AI_STORE_PATH = path.join('/tmp', 'neo_to_ai_sessions_v1.json');
 const neoToAiSessionStarts = new Map<string, number>();
 
@@ -728,7 +735,7 @@ app.post('/api/chat', async (req: Request, res: Response) => {
   const neoToAiState = checkAndTrackNeoToAiSession(req, neoToAiMode, neoToAiSessionId);
   if (neoToAiState.expired) {
     res.status(403).json({
-      error: 'Neo to AI conversation disabled: the 1-minute limit has ended.',
+      error: 'Neo to AI conversation disabled: the 5-minute limit has ended.',
       neoToAiExpired: true,
     });
     return;
@@ -815,7 +822,7 @@ app.post('/api/chat', async (req: Request, res: Response) => {
       if (neoToAiState.expiresAt !== null && Date.now() >= neoToAiState.expiresAt) {
         sendEvent({
           type: 'error',
-          message: 'Neo to AI conversation disabled: the 1-minute limit has ended.',
+          message: 'Neo to AI conversation disabled: the 5-minute limit has ended.',
           neoToAiExpired: true,
         });
         clientClosed = true;
@@ -920,7 +927,7 @@ app.post('/api/coden', async (req: Request, res: Response) => {
   const neoToAiState = checkAndTrackNeoToAiSession(req, neoToAiMode, neoToAiSessionId);
   if (neoToAiState.expired) {
     res.status(403).json({
-      error: 'Neo to AI conversation disabled: the 1-minute limit has ended.',
+      error: 'Neo to AI conversation disabled: the 5-minute limit has ended.',
       neoToAiExpired: true,
     });
     return;

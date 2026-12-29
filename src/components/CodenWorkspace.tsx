@@ -4,7 +4,9 @@ import {
   AlertCircle,
   ArrowUp,
   Box,
+  Braces,
   Check,
+  ChevronLeft,
   Code2,
   Copy,
   Download,
@@ -14,11 +16,14 @@ import {
   FilePlus2,
   FolderArchive,
   FolderOpen,
+  GitBranch,
   Lock,
   Minus,
   Pencil,
   Plus,
   RotateCcw,
+  Share2,
+  Smartphone,
   Square,
   Table2,
   Terminal,
@@ -52,6 +57,7 @@ import {
 import { CodeBlock } from './CodeBlock';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { ModelPreview3D } from './ModelPreview3D';
+import { PixelNMascot } from './PixelNMascot';
 
 interface CodenWorkspaceProps {
   files: CodenFile[];
@@ -135,9 +141,10 @@ export function CodenWorkspace({
   neoToAiMode = false,
   neoToAiSessionId,
   conversationDisabled = false,
-  disabledNotice = 'Neo to AI · 1-minute limit reached. Conversation disabled.',
+  disabledNotice = 'Neo to AI · 5-minute limit reached. Conversation disabled.',
   onNeoToAiExpired,
 }: CodenWorkspaceProps) {
+  const [showHero, setShowHero] = useState(true);
   const [selectedFileId, setSelectedFileId] = useState<string | null>(() => files[0]?.id ?? null);
   const [activeTab, setActiveTab] = useState<'preview' | 'code' | 'edit'>('preview');
   const [mobileFilesOpen, setMobileFilesOpen] = useState(false);
@@ -426,7 +433,11 @@ export function CodenWorkspace({
         if (data.neoToAiExpired) {
           onNeoToAiExpired?.();
         }
-        setAgentError(data.error || 'Coden could not apply your request. Please try again.');
+        const fallbackMsg =
+          res.status === 404 || res.status === 405
+            ? "Coden's backend isn't running on this host."
+            : 'Coden could not apply your request. Please try again.';
+        setAgentError(data.error || fallbackMsg);
         return;
       }
 
@@ -786,6 +797,117 @@ export function CodenWorkspace({
     </div>
   );
 
+  if (showHero) {
+    const iconColor = darkMode ? 'rgba(154, 182, 228, 0.28)' : 'rgba(77, 101, 143, 0.32)';
+    return (
+      <div
+        className={`relative flex-1 min-h-0 flex flex-col items-center justify-center px-6 py-10 overflow-hidden animate-neo-view-in ${
+          darkMode ? 'bg-[#0B1220] text-[#EEF4FF]' : 'bg-[#F0F5FC] text-[#0F1B33]'
+        }`}
+      >
+        {/* Soft ambient sapphire glow */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none rounded-full animate-neo-halo"
+          style={{
+            position: 'absolute',
+            width: 320,
+            height: 320,
+            background: darkMode ? 'rgba(37, 99, 235, 0.16)' : 'rgba(37, 99, 235, 0.10)',
+            filter: 'blur(90px)',
+          }}
+        />
+
+        {/* Centered mascot stage with drifting faint coding icons */}
+        <div
+          className="relative flex items-center justify-center mb-5 select-none"
+          style={{ width: 300, height: 156 }}
+        >
+          <Code2
+            aria-hidden="true"
+            size={28}
+            strokeWidth={1.6}
+            color={iconColor}
+            className="animate-coden-float"
+            style={{ position: 'absolute', left: 10, top: 28, animationDelay: '0ms' }}
+          />
+          <Share2
+            aria-hidden="true"
+            size={26}
+            strokeWidth={1.6}
+            color={iconColor}
+            className="animate-coden-float"
+            style={{ position: 'absolute', left: 72, top: 0, animationDelay: '700ms' }}
+          />
+          <Braces
+            aria-hidden="true"
+            size={26}
+            strokeWidth={1.6}
+            color={iconColor}
+            className="animate-coden-float"
+            style={{ position: 'absolute', left: 42, bottom: 8, animationDelay: '1400ms' }}
+          />
+          <Terminal
+            aria-hidden="true"
+            size={26}
+            strokeWidth={1.6}
+            color={iconColor}
+            className="animate-coden-float"
+            style={{ position: 'absolute', right: 64, top: 4, animationDelay: '450ms' }}
+          />
+          <GitBranch
+            aria-hidden="true"
+            size={26}
+            strokeWidth={1.6}
+            color={iconColor}
+            className="animate-coden-float"
+            style={{ position: 'absolute', right: 8, top: 32, animationDelay: '1100ms' }}
+          />
+          <Smartphone
+            aria-hidden="true"
+            size={25}
+            strokeWidth={1.6}
+            color={iconColor}
+            className="animate-coden-float"
+            style={{ position: 'absolute', right: 44, bottom: 10, animationDelay: '1800ms' }}
+          />
+
+          <PixelNMascot size="lg" darkMode={darkMode} />
+        </div>
+
+        <h2
+          className={`relative z-10 text-[24px] font-semibold tracking-[-0.025em] text-center animate-neo-fade-up ${
+            darkMode ? 'text-[#EEF4FF]' : 'text-[#0F1B33]'
+          }`}
+          style={{ animationDelay: '80ms' }}
+        >
+          Build with Coden
+        </h2>
+        <p
+          className={`relative z-10 mt-3 max-w-[330px] text-[15px] leading-[1.55] text-center animate-neo-fade-up ${
+            darkMode ? 'text-[#9AB6E4]' : 'text-[#4D658F]'
+          }`}
+          style={{ animationDelay: '160ms' }}
+        >
+          Neo works with you directly in your files to add features, fix bugs, and explain code.
+        </p>
+
+        <button
+          type="button"
+          onClick={() => setShowHero(false)}
+          className="relative z-10 mt-7 inline-flex items-center justify-center px-7 py-3 rounded-full text-[15px] font-semibold shadow-lg hover:scale-[1.03] active:scale-[0.97] transition-all duration-200 animate-neo-fade-up"
+          style={{
+            backgroundColor: darkMode ? '#EEF4FF' : '#0F1B33',
+            color: darkMode ? '#0B1220' : '#FFFFFF',
+            animationDelay: '240ms',
+          }}
+        >
+          {files.length > 0 ? `Open Coden (${files.length})` : 'Start building'}
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-1 min-h-0 min-w-0 w-full overflow-hidden border-t border-[#C8D8EE] dark:border-[#223863] animate-neo-fade-up">
       {/* Desktop file tree */}
@@ -808,6 +930,15 @@ export function CodenWorkspace({
         {/* File toolbar */}
         <div className="flex items-center justify-between gap-2 px-3 sm:px-4 py-2 border-b border-[#C8D8EE] dark:border-[#20355E] bg-[#F4F8FE] dark:bg-[#0F192D] shrink-0 min-w-0">
           <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => setShowHero(true)}
+              className="inline-flex items-center justify-center w-7 h-7 rounded-lg text-[#3B527D] dark:text-[#7F9FD4] hover:text-[#0F1B33] dark:hover:text-[#E1EBFF] hover:bg-[#D7E3F4] dark:hover:bg-[#1D3057] transition-colors shrink-0"
+              aria-label="Back to Coden overview"
+              title="Coden overview"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
             <button
               type="button"
               onClick={() => setMobileFilesOpen(true)}
@@ -922,9 +1053,9 @@ export function CodenWorkspace({
         <div className="flex-1 min-h-0 overflow-hidden relative">
           {!selectedFile ? (
             <div className="h-full flex flex-col items-center justify-center p-6 text-center">
-              <Terminal className="w-8 h-8 text-[#5E759D] dark:text-[#6683B5] mb-3" />
-              <p className="text-[14px] font-medium text-[#0F1B33] dark:text-[#E1EBFF]">
-                Your Coden workspace is ready
+              <PixelNMascot size="md" fast={isRunning} darkMode={darkMode} className="mb-3" />
+              <p className="text-[14.5px] font-medium text-[#0F1B33] dark:text-[#E1EBFF]">
+                {isRunning ? 'Coden is building…' : 'Your Coden workspace is ready'}
               </p>
               <p className="text-[13px] text-[#4D658F] dark:text-[#7896C9] mt-1 max-w-sm">
                 Create or upload files, or ask Coden below to build an app, script, dataset, or 3D model.
@@ -1194,8 +1325,9 @@ export function CodenWorkspace({
                 </select>
 
                 {isRunning && (
-                  <span className="hidden sm:inline text-[12px] neo-shimmer-text font-medium ml-1">
-                    Editing workspace…
+                  <span className="inline-flex items-center gap-1.5 text-[12px] neo-shimmer-text font-medium ml-1">
+                    <PixelNMascot size="sm" fast darkMode={darkMode} />
+                    <span className="hidden sm:inline">Editing workspace…</span>
                   </span>
                 )}
               </div>

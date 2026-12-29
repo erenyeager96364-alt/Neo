@@ -1,4 +1,4 @@
-export const NEO_TO_AI_DURATION_MS = 60_000;
+export const NEO_TO_AI_DURATION_MS = 5 * 60_000;
 
 const NEO_TO_AI_STORAGE_KEY = 'neo_to_ai_session_v1';
 
@@ -113,7 +113,7 @@ export function detectClientAiAgent(): boolean {
     // Ignore invalid referrer
   }
 
-  // 4. Existing active Neo-to-AI session in this tab (survives reload without resetting the 1-minute limit)
+  // 4. Existing active Neo-to-AI session in this tab (survives reload without resetting the 5-minute limit)
   try {
     if (sessionStorage.getItem(NEO_TO_AI_STORAGE_KEY)) {
       return true;
@@ -169,4 +169,24 @@ export function formatCountdown(remainingMs: number): string {
   const mins = Math.floor(totalSeconds / 60);
   const secs = totalSeconds % 60;
   return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
+
+export function getNeoToAiTargetFromUrl(): {
+  model?: 'onyx' | 'genesis' | 'argo';
+  mode?: 'omnix';
+} {
+  if (typeof window === 'undefined') return {};
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const raw = (params.get('model') || params.get('neo_model') || params.get('target') || '').toLowerCase();
+    if (raw === 'onyx' || raw === 'genesis' || raw === 'argo') {
+      return { model: raw };
+    }
+    if (raw === 'omnix' || raw === 'neo-omnix' || raw === '3d') {
+      return { mode: 'omnix' };
+    }
+  } catch {
+    // Ignore malformed query string
+  }
+  return {};
 }

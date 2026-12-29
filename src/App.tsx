@@ -50,6 +50,7 @@ import { calculateContextWindow } from './utils/contextWindow';
 import {
   detectClientAiAgent,
   formatCountdown,
+  getNeoToAiTargetFromUrl,
   getOrCreateNeoToAiSession,
   getRemainingNeoToAiMs,
   type NeoToAiSession,
@@ -98,8 +99,18 @@ export default function App() {
 
   const [input, setInput] = useState('');
   const [attachments, setAttachments] = useState<Attachment[]>([]);
-  const [model, setModel] = useState<NeoModelId>('onyx');
-  const [mode, setMode] = useState<NeoMode>('general');
+  const [model, setModel] = useState<NeoModelId>(() => {
+    if (detectClientAiAgent()) {
+      return getNeoToAiTargetFromUrl().model ?? 'onyx';
+    }
+    return 'onyx';
+  });
+  const [mode, setMode] = useState<NeoMode>(() => {
+    if (detectClientAiAgent()) {
+      return getNeoToAiTargetFromUrl().mode ?? 'general';
+    }
+    return 'general';
+  });
   const [effort, setEffort] = useState<EffortLevel>('low');
   const [webSearch, setWebSearch] = useState(false);
 
@@ -320,7 +331,7 @@ export default function App() {
     setStreamingMessageId(null);
   }, []);
 
-  // Enforce strict 1-minute countdown timer when Neo to AI mode is active
+  // Enforce strict 5-minute countdown timer when Neo to AI mode is active
   useEffect(() => {
     if (!neoToAiSession) return;
     const updateRemaining = () => {
@@ -332,7 +343,7 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [neoToAiSession]);
 
-  // Immediately stop any active stream once the 1-minute Neo to AI limit expires
+  // Immediately stop any active stream once the 5-minute Neo to AI limit expires
   useEffect(() => {
     if (neoToAiExpired) {
       stopGeneration();
@@ -1037,6 +1048,7 @@ export default function App() {
   const handleSelectModel = useCallback((nextModel: NeoModelId) => {
     setModel(nextModel);
     setEffort(nextModel === 'onyx' ? 'low' : nextModel === 'argo' ? 'high' : 'medium');
+    setMode((prev) => (prev === 'omnix' ? 'general' : prev));
   }, []);
 
   const handleTrimOlderMessages = useCallback(() => {
@@ -1183,8 +1195,10 @@ export default function App() {
               {/* Dedicated model switcher button */}
               <ModelSwitcher
                 model={model}
+                mode={mode}
                 effort={effort}
                 onSelectModel={handleSelectModel}
+                onSelectMode={setMode}
                 onSelectEffort={setEffort}
               />
 
@@ -1288,7 +1302,7 @@ export default function App() {
             <div
               role="status"
               aria-live="polite"
-              className={`mx-3 sm:mx-4 mb-1 px-3 py-1.5 rounded-xl border text-[12px] font-medium flex items-center justify-between gap-2 shrink-0 ${
+              className={`mx-3 sm:mx-4 mb-1 px-3 py-1.5 rounded-xl border text-[12px] font-medium flex flex-wrap items-center justify-between gap-2 shrink-0 ${
                 neoToAiExpired
                   ? 'border-[#F2C7C3] dark:border-[#5C2A27] bg-[#FDF3F2] dark:bg-[#2A1918] text-[#9E2118] dark:text-[#F4938A]'
                   : 'border-[#BED1EB] dark:border-[#274173] bg-[#E6EFFB] dark:bg-[#13203A] text-[#1D4ED8] dark:text-[#93C5FD]'
@@ -1302,13 +1316,37 @@ export default function App() {
                 )}
                 <span className="truncate">
                   {neoToAiExpired
-                    ? 'Neo to AI · 1-minute limit reached. Conversation disabled.'
+                    ? 'Neo to AI · 5-minute limit reached. Conversation disabled.'
                     : 'Neo to AI'}
                 </span>
               </span>
-              <span className="font-mono tabular-nums shrink-0">
-                {neoToAiExpired ? '0:00' : formatCountdown(neoToAiRemainingMs)}
-              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                {!neoToAiExpired && (
+                  <select
+                    aria-label="Select model for Neo to AI session"
+                    data-neo-ai-model-select="true"
+                    value={mode === 'omnix' ? 'omnix' : model}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === 'omnix') {
+                        setMode('omnix');
+                      } else {
+                        handleSelectModel(val as NeoModelId);
+                        if (mode === 'omnix') setMode('general');
+                      }
+                    }}
+                    className="rounded-lg border border-[#BED1EB] dark:border-[#2D4980] bg-[#FFFFFF]/80 dark:bg-[#0F1B33] px-2 py-0.5 text-[11.5px] font-medium text-[#0F1B33] dark:text-[#EEF4FF] outline-none cursor-pointer"
+                  >
+                    <option value="onyx">NEO Onyx</option>
+                    <option value="genesis">NEO Genesis</option>
+                    <option value="argo">NEO Argo</option>
+                    <option value="omnix">Neo Omnix (3D)</option>
+                  </select>
+                )}
+                <span className="font-mono tabular-nums shrink-0">
+                  {neoToAiExpired ? '0:00' : formatCountdown(neoToAiRemainingMs)}
+                </span>
+              </div>
             </div>
           )}
 
@@ -1370,6 +1408,10 @@ export default function App() {
                   projectName={activeProject?.name}
                   neoToAiActive={neoToAiActive}
                   neoToAiExpired={neoToAiExpired}
+                  model={model}
+                  mode={mode}
+                  onSelectModel={handleSelectModel}
+                  onSelectMode={setMode}
                 />
               ) : (
                 <>
@@ -1446,7 +1488,7 @@ export default function App() {
                     }
                     menuPlacement="top"
                     disabled={neoToAiExpired}
-                    disabledNotice="Neo to AI · 1-minute limit reached. Conversation disabled."
+                    disabledNotice="Neo to AI · 5-minute limit reached. Conversation disabled."
                   />
                 </div>
               </div>

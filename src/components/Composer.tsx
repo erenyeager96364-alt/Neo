@@ -138,7 +138,7 @@ export function Composer({
   autoFocus = false,
   menuPlacement = 'top',
   disabled = false,
-  disabledNotice = 'Neo to AI · 1-minute limit reached. Conversation disabled.',
+  disabledNotice = 'Neo to AI · 5-minute limit reached. Conversation disabled.',
 }: ComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -337,7 +337,9 @@ export function Composer({
   const canSend = value.trim().length > 0 || attachments.length > 0;
   const expandedShape = isMultiline || attachments.length > 0;
 
-  const currentModel = NEO_MODELS.find((m) => m.id === model) ?? NEO_MODELS[0];
+  const baseModel = NEO_MODELS.find((m) => m.id === model) ?? NEO_MODELS[0];
+  const currentModel =
+    mode === 'omnix' ? { ...baseModel, name: 'NEO Omnix', shortName: 'Omnix' } : baseModel;
   const currentEffort = EFFORT_OPTIONS.find((e) => e.id === effort) ?? EFFORT_OPTIONS[0];
 
   const menuContent = (
@@ -420,12 +422,15 @@ export function Composer({
           Neo Model
         </div>
         {NEO_MODELS.map((item) => {
-          const active = item.id === model;
+          const active = mode !== 'omnix' && item.id === model;
           return (
             <button
               key={item.id}
               type="button"
-              onClick={() => onModelChange(item.id)}
+              onClick={() => {
+                onModelChange(item.id);
+                if (mode === 'omnix') onModeChange('general');
+              }}
               className={`w-full text-left px-4 py-2 sm:px-3.5 transition-colors flex items-center justify-between gap-3 ${
                 active
                   ? 'bg-[#DCE9FF] dark:bg-[#183268]'
@@ -457,6 +462,45 @@ export function Composer({
             </button>
           );
         })}
+        <button
+          type="button"
+          onClick={() => onModeChange('omnix')}
+          className={`w-full text-left px-4 py-2 sm:px-3.5 transition-colors flex items-center justify-between gap-3 border-t border-[#DAE5F5]/60 dark:border-[#243B69]/70 ${
+            mode === 'omnix'
+              ? 'bg-[#DCE9FF] dark:bg-[#183268]'
+              : 'hover:bg-[#E6EEF9] dark:hover:bg-[#20355E]'
+          }`}
+        >
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <Box
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  mode === 'omnix'
+                    ? 'text-[#1D4ED8] dark:text-[#93C5FD]'
+                    : 'text-[#4D658F] dark:text-[#7F9FD4]'
+                }`}
+              />
+              <span
+                className={`text-[13.5px] font-semibold ${
+                  mode === 'omnix'
+                    ? 'text-[#1D4ED8] dark:text-[#93C5FD]'
+                    : 'text-[#0F1B33] dark:text-[#E1EBFF]'
+                }`}
+              >
+                NEO Omnix
+              </span>
+              <span className="text-[11px] text-[#5E759D] dark:text-[#7F9FD4]">
+                3D Modeling · Dedicated
+              </span>
+            </div>
+            <p className="text-[11.5px] text-[#4D658F] dark:text-[#7F9FD4] leading-snug">
+              Clean .obj/.stl/.ply geometry, CAD topology, and animated Three.js scenes.
+            </p>
+          </div>
+          {mode === 'omnix' && (
+            <Check className="w-4 h-4 text-[#1D4ED8] dark:text-[#93C5FD] shrink-0" />
+          )}
+        </button>
       </div>
 
       {/* Focus */}
@@ -464,21 +508,26 @@ export function Composer({
         <div className="text-[11.5px] font-medium text-[#5E759D] dark:text-[#7492C5] mb-1.5">
           Focus
         </div>
-        <div className="grid grid-cols-4 gap-1 p-0.5 rounded-full bg-[#DCE6F5] dark:bg-[#1C2F54]">
+        <div className="flex flex-wrap gap-1 p-1 rounded-2xl bg-[#DCE6F5] dark:bg-[#1C2F54]">
           {MODE_OPTIONS.map((opt) => {
             const active = opt.id === mode;
+            const isOmnix = opt.id === 'omnix';
             return (
               <button
                 key={opt.id}
                 type="button"
                 onClick={() => onModeChange(opt.id)}
-                className={`px-1 py-1.5 text-[11.5px] font-medium rounded-full transition-colors whitespace-nowrap truncate ${
+                title={opt.description}
+                className={`inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-[11.5px] font-medium rounded-xl transition-all duration-150 whitespace-nowrap ${
+                  isOmnix ? 'flex-auto' : 'flex-1'
+                } ${
                   active
                     ? 'bg-[#FFFFFF] dark:bg-[#13203A] text-[#1D4ED8] dark:text-[#EEF4FF] shadow-xs'
                     : 'text-[#4D658F] dark:text-[#7F9FD4] hover:text-[#0F1B33] dark:hover:text-[#EEF4FF]'
                 }`}
               >
-                {opt.label}
+                {isOmnix && <Box className="w-3 h-3 shrink-0" />}
+                <span>{opt.label}</span>
               </button>
             );
           })}

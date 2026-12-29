@@ -1,28 +1,36 @@
 import { useEffect, useState } from 'react';
-import { Check, ChevronDown, X } from 'lucide-react';
+import { Box, Check, ChevronDown, X } from 'lucide-react';
 import {
   EFFORT_OPTIONS,
   NEO_MODELS,
   type EffortLevel,
+  type NeoMode,
   type NeoModelId,
 } from '../types/chat';
 
 interface ModelSwitcherProps {
   model: NeoModelId;
+  mode?: NeoMode;
   effort: EffortLevel;
   onSelectModel: (model: NeoModelId) => void;
+  onSelectMode?: (mode: NeoMode) => void;
   onSelectEffort: (effort: EffortLevel) => void;
 }
 
 export function ModelSwitcher({
   model,
+  mode = 'general',
   effort,
   onSelectModel,
+  onSelectMode,
   onSelectEffort,
 }: ModelSwitcherProps) {
   const [open, setOpen] = useState(false);
 
+  const isOmnix = mode === 'omnix';
   const currentModel = NEO_MODELS.find((m) => m.id === model) ?? NEO_MODELS[0];
+  const currentShortLabel = isOmnix ? 'Omnix' : currentModel.shortName;
+  const currentFullLabel = isOmnix ? 'NEO Omnix' : currentModel.name;
 
   useEffect(() => {
     const close = () => setOpen(false);
@@ -55,13 +63,14 @@ export function ModelSwitcher({
 
       <div className="py-1">
         {NEO_MODELS.map((item) => {
-          const active = item.id === model;
+          const active = !isOmnix && item.id === model;
           return (
             <button
               key={item.id}
               type="button"
               onClick={() => {
                 onSelectModel(item.id);
+                if (isOmnix) onSelectMode?.('general');
                 setOpen(false);
               }}
               className={`w-full text-left px-4 py-2.5 sm:px-3.5 transition-colors flex items-start justify-between gap-3 ${
@@ -95,6 +104,51 @@ export function ModelSwitcher({
             </button>
           );
         })}
+
+        {onSelectMode && (
+          <button
+            type="button"
+            onClick={() => {
+              onSelectMode('omnix');
+              setOpen(false);
+            }}
+            className={`w-full text-left px-4 py-2.5 sm:px-3.5 transition-colors flex items-start justify-between gap-3 border-t border-[#DAE5F5]/60 dark:border-[#243B69]/70 ${
+              isOmnix
+                ? 'bg-[#DCE9FF] dark:bg-[#183268]'
+                : 'hover:bg-[#E6EEF9] dark:hover:bg-[#20355E]'
+            }`}
+          >
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <Box
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    isOmnix
+                      ? 'text-[#1D4ED8] dark:text-[#93C5FD]'
+                      : 'text-[#4D658F] dark:text-[#7F9FD4]'
+                  }`}
+                />
+                <span
+                  className={`text-[14px] font-semibold ${
+                    isOmnix
+                      ? 'text-[#1D4ED8] dark:text-[#93C5FD]'
+                      : 'text-[#0F1B33] dark:text-[#EEF4FF]'
+                  }`}
+                >
+                  NEO Omnix
+                </span>
+                <span className="text-[11.5px] text-[#5E759D] dark:text-[#7F9FD4]">
+                  3D Modeling · Dedicated
+                </span>
+              </div>
+              <p className="text-[12px] text-[#4D658F] dark:text-[#89A9DC] leading-snug mt-0.5">
+                Clean .obj/.stl/.ply geometry, CAD topology, and animated Three.js scenes.
+              </p>
+            </div>
+            {isOmnix && (
+              <Check className="w-4 h-4 text-[#1D4ED8] dark:text-[#93C5FD] shrink-0 mt-0.5 animate-neo-icon-pop" />
+            )}
+          </button>
+        )}
       </div>
 
       <div className="border-t border-[#DAE5F5] dark:border-[#243B69] px-4 py-3 sm:px-3.5">
@@ -132,15 +186,16 @@ export function ModelSwitcher({
         onClick={() => setOpen((prev) => !prev)}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`Current model: ${currentModel.name}. Click to switch models.`}
+        aria-label={`Current model: ${currentFullLabel}. Click to switch models.`}
         className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-full border text-[13.5px] font-medium transition-all duration-200 whitespace-nowrap shrink-0 hover:scale-[1.03] active:scale-95 ${
           open
             ? 'border-[#8BA9D6] dark:border-[#476BB0] bg-[#DCE9FF] dark:bg-[#1C3360] text-[#1D4ED8] dark:text-[#EEF4FF]'
             : 'border-[#C8D8EE] dark:border-[#274173] bg-[#FFFFFF]/80 dark:bg-[#13203A]/85 text-[#0F1B33] dark:text-[#EEF4FF] hover:bg-[#E6EEF9] dark:hover:bg-[#1B2F56]'
         }`}
       >
-        <span className="sm:hidden">{currentModel.shortName}</span>
-        <span className="hidden sm:inline">{currentModel.name}</span>
+        {isOmnix && <Box className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#93C5FD] shrink-0" />}
+        <span className="sm:hidden">{currentShortLabel}</span>
+        <span className="hidden sm:inline">{currentFullLabel}</span>
         <ChevronDown
           className={`w-3.5 h-3.5 opacity-65 transition-transform duration-150 ${
             open ? 'rotate-180' : ''

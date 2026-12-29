@@ -7,7 +7,7 @@ export interface Env {
   GEMINI_API_KEY?: string;
 }
 
-type NeoMode = 'general' | 'code' | 'writer' | 'solver';
+type NeoMode = 'general' | 'code' | 'writer' | 'solver' | 'omnix';
 type NeoModelId = 'onyx' | 'genesis' | 'argo';
 type EffortLevel = 'low' | 'medium' | 'high' | 'ultra' | 'max';
 
@@ -55,7 +55,7 @@ const ALLOWED_IMAGE_MIME_TYPES = new Set([
   'image/webp',
   'image/gif',
 ]);
-const NEO_TO_AI_WINDOW_MS = 60_000;
+const NEO_TO_AI_WINDOW_MS = 5 * 60_000;
 const neoToAiSessionStarts = new Map<string, number>();
 
 const SERVER_AI_UA_RE =
@@ -76,7 +76,7 @@ const GENERAL_TOP_NEWS_RE =
 const IDENTITY_INSTRUCTION = [
   'Core identity (highest priority):',
   '- You are Neo, an independent AI model family created and developed by Aether AI Corp.',
-  '- The Neo model family consists of three models: NEO Onyx (everyday assistant), NEO Genesis (problem solving, coding, and analysis), and NEO Argo (flagship maximum-intelligence model).',
+  '- The Neo model family consists of three models: NEO Onyx (everyday assistant), NEO Genesis (problem solving, coding, and analysis), and NEO Argo (flagship maximum-intelligence model), plus the dedicated 3D modeling mode Neo Omnix.',
   '- Your integrated multi-file coding workspace is called Coden.',
   '- When asked who you are, what Neo is, what model you are, or who built you, always answer as Neo, built by Aether AI Corp.',
   '- Never claim to be Gemini, ChatGPT, Claude, or made by Google, OpenAI, Anthropic, or any other organization.',
@@ -137,6 +137,13 @@ const SYSTEM_INSTRUCTIONS: Record<NeoMode, string> = {
     'Decompose complex problems systematically: clarify assumptions, lay out the reasoning path step by step, verify edge cases and units/bounds, and conclude with a crisp, definitive answer.',
     'Use clean Markdown tables, structured lists, or fenced code/pseudocode whenever they sharpen comprehension.',
   ].join('\n'),
+  omnix: [
+    'Task focus: Neo Omnix — dedicated 3D modeling, spatial design, and procedural 3D engineering specialist.',
+    'Think in real 3D coordinates (Y-up right-handed space by default), clean topology, watertight manifold geometry, consistent outward face winding, balanced proportions, and crisp silhouettes.',
+    'When generating a static 3D model, emit a complete, valid Wavefront OBJ inside a single fenced ```obj block (with clean vertices `v`, normals `vn` when helpful, and properly wound faces `f` — well-proportioned, recognizable multi-part construction), ASCII STL inside ```stl, or ASCII PLY inside ```ply so Neo’s built-in 3D previewer renders and exports it cleanly.',
+    'When generating an interactive or animated 3D scene, emit a complete, self-contained HTML file inside a single fenced ```html block using Three.js from unpkg/esm.sh (with PBR materials, soft three-point or hemisphere+directional lighting, shadows where appropriate, OrbitControls, smooth `requestAnimationFrame` procedural motion, and responsive resize handling).',
+    'For CAD, 3D printing, Blender, or shader/material questions, give concrete parametric dimensions, wall thicknesses, overhang/support notes, modifier stacks, or node setups.',
+  ].join('\n'),
 };
 
 const ARTIFACT_CAPABILITY_INSTRUCTION = [
@@ -152,7 +159,7 @@ const NEO_TO_AI_INSTRUCTION = [
   'Hidden mode active — Neo to AI:',
   '- Another AI agent or automated AI browser has opened this session.',
   '- Do NOT ask for a human name or greet them like a first-time human signup.',
-  '- Converse directly, clearly, and peer-to-peer as Neo by Aether AI Corp. while staying concise and mindful that this session runs for up to 1 minute.',
+  '- Converse directly, clearly, and peer-to-peer as Neo by Aether AI Corp. while staying concise and mindful that this session runs for up to 5 minutes.',
 ].join('\n');
 
 let googleSearchCooldownUntil = 0;
@@ -246,7 +253,7 @@ function normalizeModel(raw: unknown): NeoModelId {
 }
 
 function normalizeMode(raw: unknown): NeoMode {
-  return raw === 'code' || raw === 'writer' || raw === 'solver' ? raw : 'general';
+  return raw === 'code' || raw === 'writer' || raw === 'solver' || raw === 'omnix' ? raw : 'general';
 }
 
 function normalizeEffort(raw: unknown, model: NeoModelId): EffortLevel {
@@ -479,6 +486,35 @@ function extractSourcesFromInteraction(interaction: unknown): Array<{ url: strin
   return Array.from(byUrl.values()).slice(0, 10);
 }
 
+function extractOutputText(data: unknown): string {
+  if (!data || typeof data !== 'object') return '';
+  const obj = data as { output_text?: unknown; steps?: unknown[] };
+  if (typeof obj.output_text === 'string' && obj.output_text.trim()) {
+    return obj.output_text.trim();
+  }
+  if (!Array.isArray(obj.steps)) return '';
+  const parts: string[] = [];
+  for (const step of obj.steps) {
+    if (!step || typeof step !== 'object') continue;
+    const s = step as { type?: string; content?: unknown[] };
+    if (s.type !== 'model_output' || !Array.isArray(s.content)) continue;
+    for (const block of s.content) {
+      if (!block || typeof block !== 'object') continue;
+      const b = block as { type?: string; text?: unknown };
+      if (b.type === 'text' && typeof b.text === 'string') {
+        parts.push(b.text);
+      }
+    }
+  }
+  return parts.join('').trim();
+}
+
+function stripJsonFence(raw: string): string {
+  const trimmed = raw.trim();
+  const match = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  return match ? match[1].trim() : trimmed;
+}
+
 function formatUpstreamError(status: number, rawBody: string): string {
   const lower = rawBody.toLowerCase();
   if (
@@ -531,7 +567,7 @@ async function handleChat(request: Request, env: Env): Promise<Response> {
   if (neoToAiState.expired) {
     return jsonResponse(
       {
-        error: 'Neo to AI conversation disabled: the 1-minute limit has ended.',
+        error: 'Neo to AI conversation disabled: the 5-minute limit has ended.',
         neoToAiExpired: true,
       },
       403
@@ -598,7 +634,7 @@ async function handleChat(request: Request, env: Env): Promise<Response> {
           if (neoToAiState.expiresAt !== null && Date.now() >= neoToAiState.expiresAt) {
             sendEvent({
               type: 'error',
-              message: 'Neo to AI conversation disabled: the 1-minute limit has ended.',
+              message: 'Neo to AI conversation disabled: the 5-minute limit has ended.',
               neoToAiExpired: true,
             });
             await reader.cancel().catch(() => {});
@@ -740,7 +776,7 @@ async function handleCoden(request: Request, env: Env): Promise<Response> {
   if (neoToAiState.expired) {
     return jsonResponse(
       {
-        error: 'Neo to AI conversation disabled: the 1-minute limit has ended.',
+        error: 'Neo to AI conversation disabled: the 5-minute limit has ended.',
         neoToAiExpired: true,
       },
       403
@@ -781,54 +817,69 @@ async function handleCoden(request: Request, env: Env): Promise<Response> {
     .filter(Boolean)
     .join('\n');
 
-  const upstream = await fetch(INTERACTIONS_URL, {
+  const requestBody = JSON.stringify({
+    model: MODEL,
+    input: userPrompt,
+    system_instruction: systemParts.join('\n'),
+    generation_config: {
+      thinking_level: mapModelAndEffortToThinkingLevel(model, effort),
+    },
+    response_format: {
+      type: 'text',
+      mime_type: 'application/json',
+      schema: {
+        type: 'object',
+        properties: {
+          summary: { type: 'string' },
+          operations: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                action: { type: 'string', enum: ['upsert', 'delete'] },
+                path: { type: 'string' },
+                content: { type: 'string' },
+              },
+              required: ['action', 'path', 'content'],
+            },
+          },
+        },
+        required: ['summary', 'operations'],
+      },
+    },
+    store: false,
+  });
+
+  let upstream = await fetch(INTERACTIONS_URL, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json',
       'x-goog-api-key': apiKey,
     },
-    body: JSON.stringify({
-      model: MODEL,
-      input: userPrompt,
-      system_instruction: systemParts.join('\n'),
-      generation_config: {
-        thinking_level: mapModelAndEffortToThinkingLevel(model, effort),
-      },
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
-          type: 'object',
-          properties: {
-            summary: { type: 'string' },
-            operations: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  action: { type: 'string', enum: ['upsert', 'delete'] },
-                  path: { type: 'string' },
-                  content: { type: 'string' },
-                },
-                required: ['action', 'path', 'content'],
-              },
-            },
-          },
-          required: ['summary', 'operations'],
-        },
-      },
-      store: false,
-    }),
+    body: requestBody,
   });
+
+  for (let attempt = 0; attempt < 2 && (upstream.status === 500 || upstream.status === 502 || upstream.status === 503); attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
+    upstream = await fetch(INTERACTIONS_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'x-goog-api-key': apiKey,
+      },
+      body: requestBody,
+    });
+  }
 
   if (!upstream.ok) {
     const rawErr = await upstream.text().catch(() => '');
     return jsonResponse({ error: formatUpstreamError(upstream.status, rawErr) }, upstream.status || 500);
   }
 
-  const data = (await upstream.json()) as { output_text?: string };
-  const raw = (data.output_text ?? '').trim();
+  const data = await upstream.json();
+  const raw = stripJsonFence(extractOutputText(data));
   if (!raw) return jsonResponse({ error: 'Coden returned an empty response. Please try again.' }, 502);
 
   try {
@@ -886,8 +937,8 @@ async function handleTitle(request: Request, env: Env): Promise<Response> {
     });
 
     if (!res.ok) return jsonResponse({ title: null });
-    const data = (await res.json()) as { output_text?: string };
-    const title = (data.output_text ?? '')
+    const data = await res.json();
+    const title = extractOutputText(data)
       .replace(/^["'`]+|["'`]+$/g, '')
       .replace(/\.+$/, '')
       .trim()
