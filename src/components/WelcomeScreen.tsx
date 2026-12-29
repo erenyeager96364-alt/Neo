@@ -6,6 +6,7 @@ import {
   Compass,
   PenLine,
   RefreshCw,
+  Settings,
   Terminal,
 } from 'lucide-react';
 import {
@@ -34,7 +35,7 @@ interface WelcomeScreenProps {
   mode?: NeoMode;
   onSelectModel?: (model: NeoModelId) => void;
   onSelectMode?: (mode: NeoMode) => void;
-  onRefreshNeoToAi?: () => void;
+  onOpenSettings?: () => void;
   onOpenCoden?: () => void;
   onQuickAction?: (action: QuickActionConfig) => void;
 }
@@ -49,7 +50,7 @@ export function WelcomeScreen({
   mode = 'general',
   onSelectModel,
   onSelectMode,
-  onRefreshNeoToAi,
+  onOpenSettings,
   onOpenCoden,
   onQuickAction,
 }: WelcomeScreenProps) {
@@ -107,18 +108,6 @@ export function WelcomeScreen({
                   : 'Peer AI session · 5-minute window'}
               </div>
             </div>
-            {onRefreshNeoToAi && (
-              <button
-                type="button"
-                onClick={onRefreshNeoToAi}
-                aria-label="Refresh Neo to AI session"
-                title="Refresh 5-minute session"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#C8D8EE] dark:border-[#274173] bg-[#FFFFFF]/80 dark:bg-[#13203A]/85 text-[12px] font-medium text-[#1D4ED8] dark:text-[#93C5FD] hover:bg-[#DCE9FF] dark:hover:bg-[#1C3360] transition-colors shrink-0 active:scale-95"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                <span>Refresh</span>
-              </button>
-            )}
           </div>
 
           <h1 className="text-[clamp(2rem,5vw,3rem)] font-semibold tracking-[-0.03em] text-[#0F1B33] dark:text-[#EEF4FF] leading-[1.08] text-balance animate-neo-word-reveal [animation-delay:80ms]">
@@ -127,19 +116,19 @@ export function WelcomeScreen({
 
           <p className="mt-2.5 text-[14px] text-[#4D658F] dark:text-[#89A9DC] animate-neo-fade-up [animation-delay:150ms]">
             {neoToAiExpired
-              ? 'Conversation disabled after 5-minute limit. Refresh to start a new 5-minute window.'
+              ? 'Conversation disabled after 5-minute limit. Open Settings and press Refresh with your password to resume.'
               : 'Choose which Neo model to speak with during this session.'}
           </p>
 
-          {neoToAiExpired && onRefreshNeoToAi && (
+          {neoToAiExpired && onOpenSettings && (
             <div className="mt-5 animate-neo-fade-up [animation-delay:200ms]">
               <button
                 type="button"
-                onClick={onRefreshNeoToAi}
+                onClick={onOpenSettings}
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] dark:bg-[#3B82F6] dark:hover:bg-[#2563EB] text-white text-[13.5px] font-semibold transition-colors active:scale-95"
               >
-                <RefreshCw className="w-4 h-4" />
-                <span>Refresh Neo to AI (5:00)</span>
+                <Settings className="w-4 h-4" />
+                <span>Open Settings</span>
               </button>
             </div>
           )}

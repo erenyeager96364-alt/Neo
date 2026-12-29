@@ -149,15 +149,6 @@ export function refreshNeoToAiSession(): NeoToAiSession {
 
 export function getOrCreateNeoToAiSession(): NeoToAiSession {
   try {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('refresh') === '1' || params.get('reset') === '1') {
-      return createFreshNeoToAiSession();
-    }
-  } catch {
-    // Ignore malformed URLs
-  }
-
-  try {
     const raw = sessionStorage.getItem(NEO_TO_AI_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<NeoToAiSession>;

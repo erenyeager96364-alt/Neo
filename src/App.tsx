@@ -8,7 +8,7 @@ import {
   Maximize2,
   Minimize2,
   Moon,
-  RefreshCw,
+  Settings,
   Sun,
   Terminal,
 } from 'lucide-react';
@@ -75,6 +75,7 @@ import { ArtifactsGallery } from './components/ArtifactsGallery';
 import { ModelSwitcher } from './components/ModelSwitcher';
 import { ContextWindowButton } from './components/ContextWindowButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { SettingsModal } from './components/SettingsModal';
 
 interface StreamEventPayload {
   type: 'delta' | 'thought' | 'sources' | 'notice' | 'done' | 'error';
@@ -98,6 +99,7 @@ export default function App() {
   const [theme, setTheme] = useState<ThemeMode>(() => loadTheme());
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const [input, setInput] = useState('');
   const [attachments, setAttachments] = useState<Attachment[]>([]);
@@ -292,7 +294,9 @@ export default function App() {
         e.preventDefault();
         setSidebarOpen((prev) => !prev);
       } else if (e.key === 'Escape') {
-        if (mobileSidebarOpen) {
+        if (settingsOpen) {
+          setSettingsOpen(false);
+        } else if (mobileSidebarOpen) {
           setMobileSidebarOpen(false);
         } else if (activeArtifact) {
           setActiveArtifact(null);
@@ -1264,6 +1268,24 @@ export default function App() {
         />
       )}
 
+      <SettingsModal
+        isOpen={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        userName={userName}
+        hideNameAction={neoToAiActive}
+        onEditName={() => {
+          if (!neoToAiActive) setShowNamePrompt(true);
+        }}
+        hasHistory={conversations.some((c) => !c.isIncognito)}
+        onClearAll={handleClearAll}
+        neoToAiActive={neoToAiActive}
+        neoToAiExpired={neoToAiExpired}
+        neoToAiRemainingMs={neoToAiRemainingMs}
+        onRefreshNeoToAi={handleRefreshNeoToAi}
+      />
+
       <Sidebar
         conversations={conversations}
         activeId={activeId}
@@ -1290,6 +1312,7 @@ export default function App() {
         onExportChat={handleExportChat}
         onClearAll={handleClearAll}
         onToggleTheme={toggleTheme}
+        onOpenSettings={() => setSettingsOpen(true)}
         onCloseDesktop={() => setSidebarOpen(false)}
         onCloseMobile={() => setMobileSidebarOpen(false)}
       />
@@ -1427,6 +1450,17 @@ export default function App() {
 
               <button
                 type="button"
+                data-neo-open-settings="true"
+                onClick={() => setSettingsOpen(true)}
+                className="inline-flex items-center justify-center w-9 h-9 rounded-full text-[#3B527D] dark:text-[#9BB6E6] hover:text-[#0F1B33] dark:hover:text-[#EEF4FF] hover:bg-[#DAE5F5] dark:hover:bg-[#1C2F54] transition-colors shrink-0 active:scale-95"
+                aria-label="Open settings"
+                title="Settings"
+              >
+                <Settings className="w-[18px] h-[18px]" />
+              </button>
+
+              <button
+                type="button"
                 onClick={handleToggleIncognito}
                 aria-pressed={activeIsIncognito}
                 className={`inline-flex items-center justify-center w-9 h-9 rounded-full transition-colors shrink-0 active:scale-95 ${
@@ -1497,21 +1531,17 @@ export default function App() {
                 <span className="font-mono tabular-nums shrink-0">
                   {neoToAiExpired ? '0:00' : formatCountdown(neoToAiRemainingMs)}
                 </span>
-                <button
-                  type="button"
-                  data-neo-ai-refresh="true"
-                  onClick={handleRefreshNeoToAi}
-                  aria-label="Refresh Neo to AI session"
-                  title="Reset Neo to AI 5-minute session"
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[11.5px] font-semibold transition-colors shrink-0 active:scale-95 ${
-                    neoToAiExpired
-                      ? 'border-[#9E2118]/35 dark:border-[#F4938A]/35 bg-[#9E2118] dark:bg-[#E05246] text-white hover:opacity-90'
-                      : 'border-[#BED1EB] dark:border-[#2D4980] bg-[#FFFFFF]/80 dark:bg-[#0F1B33] text-[#1D4ED8] dark:text-[#93C5FD] hover:bg-[#DCE9FF] dark:hover:bg-[#1C3360]'
-                  }`}
-                >
-                  <RefreshCw className="w-3 h-3" />
-                  <span>Refresh</span>
-                </button>
+                {neoToAiExpired && (
+                  <button
+                    type="button"
+                    onClick={() => setSettingsOpen(true)}
+                    aria-label="Open Settings to refresh Neo to AI"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-[#9E2118]/35 dark:border-[#F4938A]/35 bg-[#9E2118] dark:bg-[#E05246] text-white text-[11.5px] font-semibold hover:opacity-90 transition-colors shrink-0 active:scale-95"
+                  >
+                    <Settings className="w-3 h-3" />
+                    <span>Settings</span>
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -1542,7 +1572,7 @@ export default function App() {
                   neoToAiSessionId={neoToAiSession?.sessionId}
                   conversationDisabled={neoToAiExpired}
                   onNeoToAiExpired={() => setNeoToAiRemainingMs(0)}
-                  onRefreshNeoToAi={neoToAiActive ? handleRefreshNeoToAi : undefined}
+                  onOpenSettings={neoToAiActive ? () => setSettingsOpen(true) : undefined}
                 />
               </Suspense>
             </div>
@@ -1579,7 +1609,7 @@ export default function App() {
                   mode={mode}
                   onSelectModel={handleSelectModel}
                   onSelectMode={setMode}
-                  onRefreshNeoToAi={handleRefreshNeoToAi}
+                  onOpenSettings={() => setSettingsOpen(true)}
                   onOpenCoden={() => setActiveView('coden')}
                   onQuickAction={({
                     prompt,
@@ -1684,8 +1714,8 @@ export default function App() {
                     menuPlacement="top"
                     disabled={neoToAiExpired}
                     disabledNotice="Neo to AI · 5-minute limit reached. Conversation disabled."
-                    disabledActionLabel="Refresh (5:00)"
-                    onDisabledAction={neoToAiActive ? handleRefreshNeoToAi : undefined}
+                    disabledActionLabel="Open Settings"
+                    onDisabledAction={neoToAiActive ? () => setSettingsOpen(true) : undefined}
                   />
                 </div>
               </div>

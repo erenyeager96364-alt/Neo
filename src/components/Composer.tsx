@@ -19,7 +19,7 @@ import {
   Mic,
   Paperclip,
   Plus,
-  RefreshCw,
+  Settings,
   Square,
   X,
 } from 'lucide-react';
@@ -741,8 +741,8 @@ export function Composer({
                 onClick={onDisabledAction}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#1D4ED8] hover:bg-[#1E40AF] dark:bg-[#3B82F6] dark:hover:bg-[#2563EB] text-white text-[12.5px] font-semibold transition-colors whitespace-nowrap shrink-0 active:scale-95"
               >
-                <RefreshCw className="w-3.5 h-3.5" />
-                <span>{disabledActionLabel || 'Refresh'}</span>
+                <Settings className="w-3.5 h-3.5" />
+                <span>{disabledActionLabel || 'Settings'}</span>
               </button>
             )}
           </div>

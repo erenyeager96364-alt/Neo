@@ -13,6 +13,7 @@ import {
   PinOff,
   Plus,
   Search,
+  Settings,
   Moon,
   Sun,
   Trash2,
@@ -43,6 +44,7 @@ interface SidebarProps {
   onExportChat: (id: string) => void;
   onClearAll: () => void;
   onToggleTheme: () => void;
+  onOpenSettings: () => void;
   onCloseDesktop: () => void;
   onCloseMobile: () => void;
 }
@@ -66,6 +68,7 @@ export function Sidebar({
   onExportChat,
   onClearAll,
   onToggleTheme,
+  onOpenSettings,
   onCloseDesktop,
   onCloseMobile,
 }: SidebarProps) {
@@ -420,6 +423,18 @@ export function Sidebar({
             )}
             <span>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
           </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            onOpenSettings();
+            onCloseMobile();
+          }}
+          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13px] text-[#263B63] dark:text-[#A9C2ED] hover:bg-[#D0DEF1] dark:hover:bg-[#1D3057] hover:text-[#0F1B33] dark:hover:text-[#E1EBFF] transition-colors"
+        >
+          <Settings className="w-4 h-4 text-[#4D658F] dark:text-[#7F9FD4] shrink-0" />
+          <span>Settings</span>
         </button>
 
         {conversations.some((c) => !c.isIncognito) && (

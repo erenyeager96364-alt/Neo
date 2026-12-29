@@ -21,8 +21,8 @@ import {
   Minus,
   Pencil,
   Plus,
-  RefreshCw,
   RotateCcw,
+  Settings,
   Share2,
   Smartphone,
   Square,
@@ -73,7 +73,7 @@ interface CodenWorkspaceProps {
   conversationDisabled?: boolean;
   disabledNotice?: string;
   onNeoToAiExpired?: () => void;
-  onRefreshNeoToAi?: () => void;
+  onOpenSettings?: () => void;
 }
 
 interface CodenApiResponse {
@@ -145,7 +145,7 @@ export function CodenWorkspace({
   conversationDisabled = false,
   disabledNotice = 'Neo to AI · 5-minute limit reached. Conversation disabled.',
   onNeoToAiExpired,
-  onRefreshNeoToAi,
+  onOpenSettings,
 }: CodenWorkspaceProps) {
   const [showHero, setShowHero] = useState(true);
   const [selectedFileId, setSelectedFileId] = useState<string | null>(() => files[0]?.id ?? null);
@@ -1266,14 +1266,14 @@ export function CodenWorkspace({
                 <Lock className="w-4 h-4 shrink-0" />
                 <span>{disabledNotice}</span>
               </div>
-              {onRefreshNeoToAi && (
+              {onOpenSettings && (
                 <button
                   type="button"
-                  onClick={onRefreshNeoToAi}
+                  onClick={onOpenSettings}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] dark:bg-[#2563EB] dark:hover:bg-[#3B82F6] text-white text-[12px] font-semibold transition-colors shrink-0 active:scale-95"
                 >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>Refresh (5:00)</span>
+                  <Settings className="w-3.5 h-3.5" />
+                  <span>Open Settings</span>
                 </button>
               )}
             </div>
