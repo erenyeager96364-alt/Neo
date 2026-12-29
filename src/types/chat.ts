@@ -41,6 +41,13 @@ export interface Attachment {
   lineCount?: number;
 }
 
+export interface GeneratedImageData {
+  dataUrl: string;
+  mimeType: string;
+  prompt: string;
+  createdAt: number;
+}
+
 export interface Message {
   id: string;
   role: 'user' | 'assistant';
@@ -50,6 +57,8 @@ export interface Message {
   notice?: string;
   webUsed?: boolean;
   attachments?: Attachment[];
+  generatedImage?: GeneratedImageData;
+  isGeneratingImage?: boolean;
   createdAt: number;
   error?: string;
   feedback?: 'up' | 'down' | null;

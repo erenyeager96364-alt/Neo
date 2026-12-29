@@ -113,6 +113,7 @@ export default function App() {
   });
   const [effort, setEffort] = useState<EffortLevel>('low');
   const [webSearch, setWebSearch] = useState(false);
+  const [imageMode, setImageMode] = useState(false);
 
   const [isStreaming, setIsStreaming] = useState(false);
   const [showSplash, setShowSplash] = useState(true);
@@ -739,6 +740,99 @@ export default function App() {
     [generateAutoTitle, neoToAiActive, neoToAiSession?.sessionId, userName]
   );
 
+  const generateImageResponse = useCallback(
+    async (
+      convId: string,
+      assistantMessageId: string,
+      promptText: string,
+      shouldAutoTitle: boolean,
+      skipAutoTitle?: boolean
+    ) => {
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+      setIsStreaming(true);
+      setStreamingMessageId(assistantMessageId);
+
+      const updateAssistant = (patch: Partial<Message>) => {
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === convId
+              ? {
+                  ...c,
+                  updatedAt: Date.now(),
+                  messages: c.messages.map((m) =>
+                    m.id === assistantMessageId ? { ...m, ...patch } : m
+                  ),
+                }
+              : c
+          )
+        );
+      };
+
+      try {
+        const res = await fetch('/api/image', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            prompt: promptText,
+            steps: 4,
+            neoToAiMode: neoToAiActive,
+            neoToAiSessionId: neoToAiSession?.sessionId,
+          }),
+          signal: controller.signal,
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          image?: string;
+          mimeType?: string;
+          prompt?: string;
+          error?: string;
+          neoToAiExpired?: boolean;
+        };
+        if (data.neoToAiExpired) {
+          setNeoToAiRemainingMs(0);
+        }
+        if (!res.ok || !data.image) {
+          updateAssistant({
+            isGeneratingImage: false,
+            error: data.error || 'Unable to generate that image right now. Please try again.',
+          });
+          return;
+        }
+        updateAssistant({
+          isGeneratingImage: false,
+          generatedImage: {
+            dataUrl: data.image,
+            mimeType: data.mimeType || 'image/jpeg',
+            prompt: data.prompt || promptText,
+            createdAt: Date.now(),
+          },
+        });
+        if (shouldAutoTitle && !skipAutoTitle) {
+          void generateAutoTitle(convId, `Image: ${promptText}`, '');
+        }
+      } catch (err) {
+        if ((err as Error)?.name === 'AbortError') {
+          updateAssistant({ isGeneratingImage: false });
+          return;
+        }
+        updateAssistant({
+          isGeneratingImage: false,
+          error: 'Could not reach the image generator. Please try again.',
+        });
+      } finally {
+        if (abortControllerRef.current === controller) {
+          abortControllerRef.current = null;
+        }
+        setIsStreaming(false);
+        setStreamingMessageId(null);
+      }
+    },
+    [generateAutoTitle, neoToAiActive, neoToAiSession?.sessionId]
+  );
+
+  const IMAGE_INTENT_RE =
+    /^\s*(?:please\s+)?(?:generate|create|make|draw|paint|render|illustrate)\s+(?:me\s+)?(?:an?\s+)?(?:image|picture|photo|illustration|artwork|drawing|painting|portrait|wallpaper|logo|icon)\s+(?:of|showing|with|depicting)\s+(.+)/i;
+
   const sendMessage = useCallback(
     (
       overrideText?: string,
@@ -755,6 +849,18 @@ export default function App() {
       const effectiveMode = overrideMode ?? mode;
       const effectiveEffort = overrideEffort ?? effort;
       const now = Date.now();
+
+      const intentMatch =
+        pendingAttachments.length === 0 && effectiveMode !== 'omnix'
+          ? IMAGE_INTENT_RE.exec(text)
+          : null;
+      const shouldGenerateImage =
+        pendingAttachments.length === 0 &&
+        Boolean(text) &&
+        (imageMode || Boolean(intentMatch));
+      const imagePromptText = imageMode
+        ? text
+        : intentMatch?.[1]?.trim() || text;
 
       const userMsg: Message = {
         id: createId('msg'),
@@ -775,7 +881,8 @@ export default function App() {
         model: effectiveModel,
         mode: effectiveMode,
         effort: effectiveEffort,
-        webUsed: webSearch,
+        webUsed: shouldGenerateImage ? false : webSearch,
+        isGeneratingImage: shouldGenerateImage || undefined,
       };
 
       let targetConvId: string;
@@ -849,19 +956,29 @@ export default function App() {
       isNearBottomRef.current = true;
       window.setTimeout(() => scrollToBottom('smooth'), 40);
 
-      void streamResponse(
-        targetConvId,
-        historyForApi,
-        assistantMsg.id,
-        effectiveModel,
-        effectiveMode,
-        effectiveEffort,
-        webSearch,
-        shouldAutoTitle,
-        text || pendingAttachments[0]?.name || '',
-        targetProjectInstructions,
-        convIsIncognito || neoToAiActive
-      );
+      if (shouldGenerateImage) {
+        void generateImageResponse(
+          targetConvId,
+          assistantMsg.id,
+          imagePromptText,
+          shouldAutoTitle,
+          convIsIncognito || neoToAiActive
+        );
+      } else {
+        void streamResponse(
+          targetConvId,
+          historyForApi,
+          assistantMsg.id,
+          effectiveModel,
+          effectiveMode,
+          effectiveEffort,
+          webSearch,
+          shouldAutoTitle,
+          text || pendingAttachments[0]?.name || '',
+          targetProjectInstructions,
+          convIsIncognito || neoToAiActive
+        );
+      }
     },
     [
       isStreaming,
@@ -879,6 +996,8 @@ export default function App() {
       projects,
       scrollToBottom,
       streamResponse,
+      imageMode,
+      generateImageResponse,
     ]
   );
 
@@ -892,6 +1011,13 @@ export default function App() {
       const lastUser = [...historyBefore].reverse().find((m) => m.role === 'user');
       if (!lastUser) return;
 
+      const targetMsg = activeConversation.messages[idx];
+      const regenImageIntent =
+        Boolean(targetMsg?.generatedImage) ||
+        targetMsg?.isGeneratingImage !== undefined ||
+        (imageMode && Boolean(lastUser.text.trim())) ||
+        IMAGE_INTENT_RE.test(lastUser.text);
+
       const freshAssistant: Message = {
         id: createId('msg'),
         role: 'assistant',
@@ -900,7 +1026,8 @@ export default function App() {
         model,
         mode,
         effort,
-        webUsed: webSearch,
+        webUsed: regenImageIntent ? false : webSearch,
+        isGeneratingImage: regenImageIntent || undefined,
       };
 
       setConversations((prev) =>
@@ -916,6 +1043,19 @@ export default function App() {
       );
 
       isNearBottomRef.current = true;
+      if (regenImageIntent) {
+        const match = IMAGE_INTENT_RE.exec(lastUser.text);
+        const promptForImage = targetMsg?.generatedImage?.prompt || match?.[1]?.trim() || lastUser.text;
+        void generateImageResponse(
+          activeConversation.id,
+          freshAssistant.id,
+          promptForImage,
+          false,
+          Boolean(activeConversation.isIncognito)
+        );
+        return;
+      }
+
       const projInstructions = activeConversation.projectId
         ? projects.find((p) => p.id === activeConversation.projectId)?.instructions
         : undefined;
@@ -941,8 +1081,10 @@ export default function App() {
       mode,
       effort,
       webSearch,
+      imageMode,
       projects,
       streamResponse,
+      generateImageResponse,
     ]
   );
 
@@ -1412,6 +1554,29 @@ export default function App() {
                   mode={mode}
                   onSelectModel={handleSelectModel}
                   onSelectMode={setMode}
+                  onOpenCoden={() => setActiveView('coden')}
+                  onQuickAction={({
+                    prompt,
+                    model: nextModel,
+                    mode: nextMode,
+                    effort: nextEffort,
+                  }) => {
+                    if (nextModel) handleSelectModel(nextModel);
+                    if (nextMode) setMode(nextMode);
+                    if (nextEffort) setEffort(nextEffort);
+                    if (typeof prompt === 'string' && prompt.length > 0) {
+                      setInput(prompt);
+                    }
+                    window.setTimeout(() => {
+                      const el = document.querySelector<HTMLTextAreaElement>(
+                        'textarea[aria-label="Chat with Neo"]'
+                      );
+                      el?.focus();
+                      if (el && prompt) {
+                        el.setSelectionRange(el.value.length, el.value.length);
+                      }
+                    }, 40);
+                  }}
                 />
               ) : (
                 <>
@@ -1476,15 +1641,19 @@ export default function App() {
                     onEffortChange={setEffort}
                     webSearch={webSearch}
                     onWebSearchChange={setWebSearch}
+                    imageMode={imageMode}
+                    onImageModeChange={setImageMode}
                     isStreaming={isStreaming}
                     onSubmit={() => sendMessage()}
                     onStop={stopGeneration}
                     placeholder={
                       neoToAiActive
                         ? 'Neo to AI session…'
-                        : activeIsIncognito
-                          ? 'Temporary chat with Neo'
-                          : 'Chat with Neo'
+                        : imageMode
+                          ? 'Describe the image you want to create…'
+                          : activeIsIncognito
+                            ? 'Temporary chat with Neo'
+                            : 'Chat with Neo'
                     }
                     menuPlacement="top"
                     disabled={neoToAiExpired}

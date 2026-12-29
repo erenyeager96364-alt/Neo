@@ -1,5 +1,8 @@
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import remarkMath from 'remark-math';
+import rehypeKatex from 'rehype-katex';
+import 'katex/dist/katex.min.css';
 import { CodeBlock } from './CodeBlock';
 import { sanitizeUrl } from '../utils/storage';
 import { createArtifactFromBlock } from '../utils/artifacts';
@@ -12,16 +15,74 @@ interface MarkdownRendererProps {
   isStreaming?: boolean;
 }
 
+function looksLikeCurrencyPair(inner: string): boolean {
+  // Starts with a number and contains plain prose without LaTeX/math syntax (e.g. "$5 and $10")
+  if (/[\\^_{}=<>]/.test(inner)) return false;
+  return /^\d[\d,.]*\s+[a-zA-Z]/.test(inner);
+}
+
+/**
+ * Normalizes alternate LaTeX delimiters (\(...\) and \[...\]) into $...$ and $$...$$
+ * outside fenced code blocks and inline code spans, while protecting currency like "$5 and $10".
+ */
+function preprocessMathMarkdown(markdown: string): string {
+  // Split out fenced code blocks (```...``` or ~~~...~~~)
+  const fenceRegex = /(```[\s\S]*?```|~~~[\s\S]*?~~~)/g;
+  return markdown
+    .split(fenceRegex)
+    .map((segment, index) => {
+      // Odd segments are fenced code blocks — leave untouched
+      if (index % 2 === 1) return segment;
+
+      // Split out inline code spans (`...`)
+      return segment
+        .split(/(`[^`\n]*`)/g)
+        .map((part, pIndex) => {
+          if (pIndex % 2 === 1) return part;
+
+          // Display math \[ ... \] -> \n$$\n ... \n$$\n
+          let out = part.replace(/\\\[([\s\S]*?)\\\]/g, (_match, expr: string) => {
+            return `\n$$\n${expr.trim()}\n$$\n`;
+          });
+
+          // Single-line $$ ... $$ -> block display math so KaTeX always uses .katex-display
+          out = out.replace(/\$\$([^\n$]+?)\$\$/g, (_match, expr: string) => {
+            return `\n$$\n${expr.trim()}\n$$\n`;
+          });
+
+          // Inline math \( ... \) -> $ ... $
+          out = out.replace(/\\\(([\s\S]*?)\\\)/g, (_match, expr: string) => {
+            return `$${expr.trim()}$`;
+          });
+
+          // Guard plain currency pairs like "$5 and $10" from being parsed as inline math
+          out = out.replace(/(?<!\\|\$)\$([^$\n]+?)(?<!\\)\$(?!\$)/g, (match, inner: string) => {
+            if (looksLikeCurrencyPair(inner)) {
+              return `\\$${inner}\\$`;
+            }
+            return match;
+          });
+
+          return out;
+        })
+        .join('');
+    })
+    .join('');
+}
+
 export function MarkdownRenderer({
   content,
   messageId,
   onOpenArtifact,
   isStreaming = false,
 }: MarkdownRendererProps) {
+  const processedContent = preprocessMathMarkdown(content);
+
   return (
     <div className="neo-prose text-[15px] leading-[1.68] text-[#0F1B33] dark:text-[#E1EBFF] break-words">
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={[remarkGfm, [remarkMath, { singleDollarTextMath: true }]]}
+        rehypePlugins={[[rehypeKatex, { throwOnError: false, strict: 'ignore' }]]}
         components={{
           h1: ({ children }) => (
             <h1 className="font-editorial text-[24px] font-medium tracking-[-0.015em] text-[#0F1B33] dark:text-[#EEF4FF] mt-6 mb-3 first:mt-0 leading-snug">
@@ -136,7 +197,7 @@ export function MarkdownRenderer({
           },
         }}
       >
-        {content}
+        {processedContent}
       </ReactMarkdown>
       {isStreaming && (
         <span

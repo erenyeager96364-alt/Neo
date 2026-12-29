@@ -14,6 +14,7 @@ import {
   File as FileIcon,
   FileCode2,
   Globe,
+  Image as ImageIcon,
   Lock,
   Mic,
   Paperclip,
@@ -85,6 +86,8 @@ interface ComposerProps {
   onEffortChange: (level: EffortLevel) => void;
   webSearch?: boolean;
   onWebSearchChange?: (enabled: boolean) => void;
+  imageMode?: boolean;
+  onImageModeChange?: (enabled: boolean) => void;
   isStreaming: boolean;
   onSubmit: () => void;
   onStop: () => void;
@@ -131,6 +134,8 @@ export function Composer({
   onEffortChange,
   webSearch = false,
   onWebSearchChange,
+  imageMode = false,
+  onImageModeChange,
   isStreaming,
   onSubmit,
   onStop,
@@ -414,6 +419,48 @@ export function Composer({
             </span>
           </button>
         )}
+
+        {onImageModeChange && (
+          <button
+            type="button"
+            onClick={() => {
+              const next = !imageMode;
+              onImageModeChange(next);
+              if (next) setMenuOpen(false);
+            }}
+            aria-pressed={imageMode}
+            className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-left text-[13.5px] font-medium text-[#0F1B33] dark:text-[#E1EBFF] hover:bg-[#E6EEF9] dark:hover:bg-[#20355E] transition-colors"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <ImageIcon
+                className={`w-4 h-4 shrink-0 ${
+                  imageMode
+                    ? 'text-[#1D4ED8] dark:text-[#60A5FA]'
+                    : 'text-[#5E759D] dark:text-[#7F9FD4]'
+                }`}
+              />
+              <div className="min-w-0">
+                <div>Create image</div>
+                <div className="text-[11.5px] font-normal text-[#5E759D] dark:text-[#7F9FD4]">
+                  {imageMode ? 'Active — describe what to draw' : 'Free image generation · FLUX.1'}
+                </div>
+              </div>
+            </div>
+            <span
+              className={`relative inline-flex w-9 h-5 items-center rounded-full transition-colors shrink-0 ${
+                imageMode
+                  ? 'bg-[#1D4ED8] dark:bg-[#3B82F6]'
+                  : 'bg-[#C8D8EE] dark:bg-[#274173]'
+              }`}
+            >
+              <span
+                className={`inline-block w-3.5 h-3.5 rounded-full bg-white shadow-xs transition-transform ${
+                  imageMode ? 'translate-x-[18px]' : 'translate-x-[3px]'
+                }`}
+              />
+            </span>
+          </button>
+        )}
       </div>
 
       {/* Model Family */}
@@ -654,6 +701,24 @@ export function Composer({
           </div>
         )}
 
+        {/* Active image mode strip */}
+        {imageMode && !disabled && onImageModeChange && (
+          <div className="flex items-center justify-between gap-2 px-4 pt-2.5 pb-0.5 text-[12px] text-[#1D4ED8] dark:text-[#93C5FD]">
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <ImageIcon className="w-3.5 h-3.5 shrink-0" />
+              <span>Create image · FLUX.1</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => onImageModeChange(false)}
+              className="inline-flex items-center justify-center w-6 h-6 rounded-full hover:bg-[#DCE9FF] dark:hover:bg-[#1C3360] text-[#4D658F] dark:text-[#7F9FD4] transition-colors"
+              aria-label="Turn off image generation"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
         {/* Main pill input row */}
         {disabled ? (
           <div
@@ -676,12 +741,12 @@ export function Composer({
             onClick={() => setMenuOpen((prev) => !prev)}
             aria-haspopup="dialog"
             aria-expanded={menuOpen}
-            aria-label={`Chat options (${currentModel.shortName}, ${currentEffort.label}${webSearch ? ', Web on' : ''})`}
-            title={`${currentModel.name} · ${currentEffort.label}${webSearch ? ' · Web on' : ''}`}
+            aria-label={`Chat options (${currentModel.shortName}, ${currentEffort.label}${webSearch ? ', Web on' : ''}${imageMode ? ', Image mode' : ''})`}
+            title={`${currentModel.name} · ${currentEffort.label}${webSearch ? ' · Web on' : ''}${imageMode ? ' · Image mode' : ''}`}
             className={`inline-flex items-center justify-center w-10 h-10 rounded-full shrink-0 transition-all duration-150 active:scale-95 ${
               menuOpen
                 ? 'bg-[#DCE9FF] dark:bg-[#20355E] text-[#1D4ED8] dark:text-[#93C5FD]'
-                : webSearch
+                : webSearch || imageMode
                   ? 'bg-[#E6F0FF] dark:bg-[#183268] text-[#1D4ED8] dark:text-[#93C5FD] border border-[#93C5FD]/50 dark:border-[#3B82F6]/50'
                   : 'bg-[#EDF3FC] dark:bg-[#1C2F54] text-[#263B63] dark:text-[#C5D8F7] hover:bg-[#DCE9FF] dark:hover:bg-[#253D6C]'
             }`}

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   AlertCircle,
   Box,
@@ -6,15 +6,19 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
+  Download,
   ExternalLink,
   File as FileIcon,
   FileCode2,
   Globe,
+  Image as ImageIcon,
   Info,
+  Maximize2,
   Pencil,
   RotateCcw,
   ThumbsDown,
   ThumbsUp,
+  X,
 } from 'lucide-react';
 import {
   EFFORT_OPTIONS,
@@ -251,13 +255,25 @@ export function MessageItem({
   const effortMeta = message.effort
     ? EFFORT_OPTIONS.find((e) => e.id === message.effort)
     : undefined;
-  const waitingLabel = message.webUsed
-    ? 'Searching the web…'
-    : message.model === 'onyx'
-      ? 'Responding…'
-      : message.model === 'argo'
-        ? 'Deep reasoning…'
-        : 'Reasoning…';
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+
+  useEffect(() => {
+    if (!lightboxOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [lightboxOpen]);
+  const waitingLabel = message.isGeneratingImage
+    ? 'Creating image…'
+    : message.webUsed
+      ? 'Searching the web…'
+      : message.model === 'onyx'
+        ? 'Responding…'
+        : message.model === 'argo'
+          ? 'Deep reasoning…'
+          : 'Reasoning…';
 
   const validSources = (message.sources ?? []).filter(
     (src) => sanitizeUrl(src.url) !== '#'
@@ -331,6 +347,56 @@ export function MessageItem({
           />
         )}
 
+        {/* Image generation loading skeleton */}
+        {message.isGeneratingImage && !message.generatedImage && !message.error && (
+          <div className="mt-2 w-full max-w-[360px] aspect-square rounded-2xl border border-[#C8D8EE] dark:border-[#243B69] bg-[#E5EDF8]/80 dark:bg-[#13203A] flex flex-col items-center justify-center gap-3 animate-pulse">
+            <ImageIcon className="w-7 h-7 text-[#4D658F] dark:text-[#60A5FA]" />
+            <span className="text-[12.5px] font-medium text-[#4D658F] dark:text-[#89A9DC]">
+              Generating image with FLUX.1…
+            </span>
+          </div>
+        )}
+
+        {/* Rendered generated image */}
+        {message.generatedImage && (
+          <div className="mt-2 w-full max-w-[440px] rounded-2xl border border-[#C8D8EE] dark:border-[#243B69] bg-[#FFFFFF] dark:bg-[#13203A] overflow-hidden animate-neo-card-pop">
+            <button
+              type="button"
+              onClick={() => setLightboxOpen(true)}
+              className="group/img relative block w-full overflow-hidden bg-[#E5EDF8] dark:bg-[#0D1628]"
+              aria-label="Open generated image full size"
+            >
+              <img
+                src={message.generatedImage.dataUrl}
+                alt={message.generatedImage.prompt}
+                className="w-full h-auto max-h-[520px] object-cover transition-transform duration-300 group-hover/img:scale-[1.015]"
+              />
+              <span className="absolute right-2.5 top-2.5 inline-flex items-center justify-center w-8 h-8 rounded-full bg-black/55 text-white opacity-90 sm:opacity-0 sm:group-hover/img:opacity-100 transition-opacity backdrop-blur-xs">
+                <Maximize2 className="w-3.5 h-3.5" />
+              </span>
+            </button>
+            <div className="flex items-center justify-between gap-2 px-3 py-2 border-t border-[#DAE5F5] dark:border-[#20355E]">
+              <p className="text-[12px] text-[#4D658F] dark:text-[#89A9DC] truncate">
+                {message.generatedImage.prompt}
+              </p>
+              <a
+                href={message.generatedImage.dataUrl}
+                download={`neo-image-${message.generatedImage.createdAt}.${
+                  message.generatedImage.mimeType.includes('png')
+                    ? 'png'
+                    : message.generatedImage.mimeType.includes('webp')
+                      ? 'webp'
+                      : 'jpg'
+                }`}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[12px] font-medium text-[#1D4ED8] dark:text-[#93C5FD] hover:bg-[#DCE9FF] dark:hover:bg-[#1C3360] transition-colors shrink-0 whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download</span>
+              </a>
+            </div>
+          </div>
+        )}
+
         {/* Real error state */}
         {message.error && (
           <div className="mt-2 flex items-start gap-2.5 rounded-xl border border-[#F2C7C3] dark:border-[#5C2A27] bg-[#FDF3F2] dark:bg-[#2A1918] px-3.5 py-3 text-[13.5px] text-[#9E2118] dark:text-[#F4938A]">
@@ -352,11 +418,11 @@ export function MessageItem({
         )}
 
         {/* Message action bar */}
-        {!isStreaming && (message.text || validSources.length > 0) && (
+        {!isStreaming && (message.text || message.generatedImage || validSources.length > 0) && (
           <>
             <div
               className={`flex items-center flex-wrap gap-1 mt-2 transition-opacity ${
-                isLastAssistant || validSources.length > 0 || sourcesOpen
+                isLastAssistant || validSources.length > 0 || message.generatedImage || sourcesOpen
                   ? 'opacity-100'
                   : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'
               }`}
@@ -448,7 +514,12 @@ export function MessageItem({
                 </button>
               )}
 
-              {modelMeta && (
+              {message.generatedImage ? (
+                <span className="ml-auto inline-flex items-center gap-1 text-[11.5px] text-[#637BA4] dark:text-[#5D79AA] whitespace-nowrap">
+                  <ImageIcon className="w-3 h-3 opacity-75" />
+                  <span>FLUX.1 Schnell · Image</span>
+                </span>
+              ) : modelMeta ? (
                 <span className="ml-auto inline-flex items-center gap-1 text-[11.5px] text-[#637BA4] dark:text-[#5D79AA] whitespace-nowrap">
                   {message.webUsed && <Globe className="w-3 h-3 opacity-75" />}
                   <span>
@@ -457,7 +528,7 @@ export function MessageItem({
                     {message.webUsed ? ' · Web' : ''}
                   </span>
                 </span>
-              )}
+              ) : null}
             </div>
 
             {sourcesOpen && validSources.length > 0 && (
@@ -492,6 +563,32 @@ export function MessageItem({
           </>
         )}
       </div>
+
+      {/* Fullscreen image lightbox */}
+      {lightboxOpen && message.generatedImage && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-neo-backdrop-in"
+          onClick={() => setLightboxOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Generated image preview"
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxOpen(false)}
+            className="absolute top-4 right-4 inline-flex items-center justify-center w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white transition-colors"
+            aria-label="Close image preview"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <img
+            src={message.generatedImage.dataUrl}
+            alt={message.generatedImage.prompt}
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-full max-h-[88dvh] rounded-2xl shadow-2xl object-contain"
+          />
+        </div>
+      )}
     </div>
   );
 }

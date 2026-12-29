@@ -1104,6 +1104,30 @@ app.post('/api/title', async (req: Request, res: Response) => {
   }
 });
 
+app.post('/api/image', (req: Request, res: Response) => {
+  const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
+  if (!prompt) {
+    res.status(400).json({ error: 'Please describe the image you want to create.' });
+    return;
+  }
+  const neoToAiState = checkAndTrackNeoToAiSession(
+    req,
+    typeof req.body?.neoToAiMode === 'boolean' ? req.body.neoToAiMode : undefined,
+    typeof req.body?.neoToAiSessionId === 'string' ? req.body.neoToAiSessionId : undefined
+  );
+  if (neoToAiState.expired) {
+    res.status(403).json({
+      error: 'Neo to AI conversation disabled: the 5-minute limit has ended.',
+      neoToAiExpired: true,
+    });
+    return;
+  }
+  res.status(503).json({
+    error:
+      'Free image generation runs on your Cloudflare Workers deployment using Workers AI (FLUX.1 Schnell). Push this update to GitHub to turn it on automatically.',
+  });
+});
+
 async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';
 

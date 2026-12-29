@@ -2,9 +2,14 @@ interface AssetFetcher {
   fetch(request: Request): Promise<Response>;
 }
 
+interface WorkersAiBinding {
+  run(model: string, inputs: Record<string, unknown>): Promise<unknown>;
+}
+
 export interface Env {
   ASSETS: AssetFetcher;
   GEMINI_API_KEY?: string;
+  AI?: WorkersAiBinding;
 }
 
 type NeoMode = 'general' | 'code' | 'writer' | 'solver' | 'omnix';
@@ -950,6 +955,116 @@ async function handleTitle(request: Request, env: Env): Promise<Response> {
   }
 }
 
+function sniffImageMimeFromBase64(b64: string): string {
+  if (b64.startsWith('iVBOR')) return 'image/png';
+  if (b64.startsWith('UklGR')) return 'image/webp';
+  if (b64.startsWith('R0lGOD')) return 'image/gif';
+  return 'image/jpeg';
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+async function handleImage(request: Request, env: Env): Promise<Response> {
+  if (!env.AI) {
+    return jsonResponse(
+      {
+        error:
+          'Image generation is available once Neo is deployed on Cloudflare Workers with the AI binding enabled (no extra key or billing required).',
+      },
+      503
+    );
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    body = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return jsonResponse({ error: 'Invalid image request payload.' }, 400);
+  }
+
+  const prompt = typeof body.prompt === 'string' ? body.prompt.trim().slice(0, 1000) : '';
+  if (!prompt) {
+    return jsonResponse({ error: 'Please describe the image you want to create.' }, 400);
+  }
+
+  const neoToAiMode = Boolean(body.neoToAiMode);
+  const neoToAiSessionId =
+    typeof body.neoToAiSessionId === 'string' ? body.neoToAiSessionId : undefined;
+  const neoToAiState = checkNeoToAiSession(request, neoToAiMode, neoToAiSessionId);
+  if (neoToAiState.expired) {
+    return jsonResponse(
+      {
+        error: 'Neo to AI conversation disabled: the 5-minute limit has ended.',
+        neoToAiExpired: true,
+      },
+      403
+    );
+  }
+
+  const rawSteps = typeof body.steps === 'number' && Number.isFinite(body.steps) ? body.steps : 4;
+  const steps = Math.max(1, Math.min(8, Math.round(rawSteps)));
+
+  try {
+    const result = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', {
+      prompt,
+      steps,
+      seed: Math.floor(Math.random() * 1_000_000_000),
+    });
+
+    let base64 = '';
+    if (result && typeof result === 'object' && 'image' in result) {
+      const imgField = (result as { image?: unknown }).image;
+      if (typeof imgField === 'string' && imgField.length > 0) {
+        base64 = imgField.replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, '').trim();
+      }
+    } else if (result instanceof ReadableStream) {
+      const arr = new Uint8Array(await new Response(result).arrayBuffer());
+      if (arr.byteLength > 0) base64 = bytesToBase64(arr);
+    } else if (result instanceof ArrayBuffer) {
+      base64 = bytesToBase64(new Uint8Array(result));
+    } else if (result instanceof Uint8Array) {
+      base64 = bytesToBase64(result);
+    }
+
+    if (!base64) {
+      return jsonResponse(
+        { error: 'Image generator returned an empty result. Please try again.' },
+        502
+      );
+    }
+
+    const mimeType = sniffImageMimeFromBase64(base64);
+    return jsonResponse({
+      image: `data:${mimeType};base64,${base64}`,
+      mimeType,
+      prompt,
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err ?? '');
+    const lower = msg.toLowerCase();
+    if (lower.includes('429') || lower.includes('neuron') || lower.includes('quota') || lower.includes('limit')) {
+      return jsonResponse(
+        {
+          error:
+            "Today's free image allowance (10,000 Workers AI Neurons) has been reached. It resets automatically at 00:00 UTC with no charges.",
+        },
+        429
+      );
+    }
+    return jsonResponse(
+      { error: 'Could not generate that image right now. Please try a different prompt.' },
+      500
+    );
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -962,6 +1077,9 @@ export default {
     }
     if (url.pathname === '/api/chat' && request.method === 'POST') {
       return handleChat(request, env);
+    }
+    if (url.pathname === '/api/image' && request.method === 'POST') {
+      return handleImage(request, env);
     }
     if (url.pathname === '/api/coden' && request.method === 'POST') {
       return handleCoden(request, env);

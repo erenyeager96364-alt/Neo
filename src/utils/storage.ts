@@ -39,6 +39,7 @@ export function saveConversations(conversations: Conversation[]): void {
         ...c,
         messages: c.messages.map((m) => ({
           ...m,
+          generatedImage: undefined,
           attachments: m.attachments?.map((a) =>
             a.type === 'image' || a.type === 'binary' || a.isBase64
               ? { ...a, data: '', previewUrl: undefined }
