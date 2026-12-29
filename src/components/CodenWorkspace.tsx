@@ -21,6 +21,7 @@ import {
   Minus,
   Pencil,
   Plus,
+  RefreshCw,
   RotateCcw,
   Share2,
   Smartphone,
@@ -72,6 +73,7 @@ interface CodenWorkspaceProps {
   conversationDisabled?: boolean;
   disabledNotice?: string;
   onNeoToAiExpired?: () => void;
+  onRefreshNeoToAi?: () => void;
 }
 
 interface CodenApiResponse {
@@ -143,6 +145,7 @@ export function CodenWorkspace({
   conversationDisabled = false,
   disabledNotice = 'Neo to AI · 5-minute limit reached. Conversation disabled.',
   onNeoToAiExpired,
+  onRefreshNeoToAi,
 }: CodenWorkspaceProps) {
   const [showHero, setShowHero] = useState(true);
   const [selectedFileId, setSelectedFileId] = useState<string | null>(() => files[0]?.id ?? null);
@@ -1257,10 +1260,22 @@ export function CodenWorkspace({
             <div
               role="status"
               aria-live="polite"
-              className="flex items-center justify-center gap-2 rounded-2xl border border-[#C8D8EE] dark:border-[#274173] bg-[#F4F8FE] dark:bg-[#152340] px-4 py-3.5 text-[13px] font-medium text-[#5E759D] dark:text-[#89A9DC]"
+              className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#C8D8EE] dark:border-[#274173] bg-[#F4F8FE] dark:bg-[#152340] px-4 py-3 text-[13px] font-medium text-[#5E759D] dark:text-[#89A9DC]"
             >
-              <Lock className="w-4 h-4 shrink-0" />
-              <span>{disabledNotice}</span>
+              <div className="flex items-center gap-2 min-w-0">
+                <Lock className="w-4 h-4 shrink-0" />
+                <span>{disabledNotice}</span>
+              </div>
+              {onRefreshNeoToAi && (
+                <button
+                  type="button"
+                  onClick={onRefreshNeoToAi}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] dark:bg-[#2563EB] dark:hover:bg-[#3B82F6] text-white text-[12px] font-semibold transition-colors shrink-0 active:scale-95"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Refresh (5:00)</span>
+                </button>
+              )}
             </div>
           ) : (
           <>

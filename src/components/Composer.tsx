@@ -19,6 +19,7 @@ import {
   Mic,
   Paperclip,
   Plus,
+  RefreshCw,
   Square,
   X,
 } from 'lucide-react';
@@ -96,6 +97,8 @@ interface ComposerProps {
   menuPlacement?: 'top' | 'bottom';
   disabled?: boolean;
   disabledNotice?: string;
+  disabledActionLabel?: string;
+  onDisabledAction?: () => void;
 }
 
 function EffortBars({ level, active = false }: { level: number; active?: boolean }) {
@@ -144,6 +147,8 @@ export function Composer({
   menuPlacement = 'top',
   disabled = false,
   disabledNotice = 'Neo to AI · 5-minute limit reached. Conversation disabled.',
+  disabledActionLabel,
+  onDisabledAction,
 }: ComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -724,10 +729,22 @@ export function Composer({
           <div
             role="status"
             aria-live="polite"
-            className="flex items-center justify-center gap-2.5 px-5 py-3.5 text-[13.5px] font-medium text-[#5E759D] dark:text-[#89A9DC] select-none"
+            className="flex flex-wrap items-center justify-between gap-2.5 px-4 sm:px-5 py-3 text-[13.5px] font-medium text-[#5E759D] dark:text-[#89A9DC] select-none"
           >
-            <Lock className="w-4 h-4 shrink-0 text-[#4D658F] dark:text-[#7F9FD4]" />
-            <span className="text-center">{disabledNotice}</span>
+            <span className="inline-flex items-center gap-2 min-w-0">
+              <Lock className="w-4 h-4 shrink-0 text-[#4D658F] dark:text-[#7F9FD4]" />
+              <span className="truncate">{disabledNotice}</span>
+            </span>
+            {onDisabledAction && (
+              <button
+                type="button"
+                onClick={onDisabledAction}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#1D4ED8] hover:bg-[#1E40AF] dark:bg-[#3B82F6] dark:hover:bg-[#2563EB] text-white text-[12.5px] font-semibold transition-colors whitespace-nowrap shrink-0 active:scale-95"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>{disabledActionLabel || 'Refresh'}</span>
+              </button>
+            )}
           </div>
         ) : (
         <div

@@ -125,7 +125,38 @@ export function detectClientAiAgent(): boolean {
   return false;
 }
 
+function createFreshNeoToAiSession(): NeoToAiSession {
+  const session: NeoToAiSession = {
+    sessionId:
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? `n2ai_${crypto.randomUUID()}`
+        : `n2ai_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`,
+    startedAt: Date.now(),
+  };
+
+  try {
+    sessionStorage.setItem(NEO_TO_AI_STORAGE_KEY, JSON.stringify(session));
+  } catch {
+    // Ignore storage error
+  }
+
+  return session;
+}
+
+export function refreshNeoToAiSession(): NeoToAiSession {
+  return createFreshNeoToAiSession();
+}
+
 export function getOrCreateNeoToAiSession(): NeoToAiSession {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('refresh') === '1' || params.get('reset') === '1') {
+      return createFreshNeoToAiSession();
+    }
+  } catch {
+    // Ignore malformed URLs
+  }
+
   try {
     const raw = sessionStorage.getItem(NEO_TO_AI_STORAGE_KEY);
     if (raw) {
@@ -143,21 +174,7 @@ export function getOrCreateNeoToAiSession(): NeoToAiSession {
     // Ignore parse error
   }
 
-  const session: NeoToAiSession = {
-    sessionId:
-      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-        ? `n2ai_${crypto.randomUUID()}`
-        : `n2ai_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`,
-    startedAt: Date.now(),
-  };
-
-  try {
-    sessionStorage.setItem(NEO_TO_AI_STORAGE_KEY, JSON.stringify(session));
-  } catch {
-    // Ignore storage error
-  }
-
-  return session;
+  return createFreshNeoToAiSession();
 }
 
 export function getRemainingNeoToAiMs(session: NeoToAiSession, now = Date.now()): number {

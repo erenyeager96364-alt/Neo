@@ -8,6 +8,7 @@ import {
   Maximize2,
   Minimize2,
   Moon,
+  RefreshCw,
   Sun,
   Terminal,
 } from 'lucide-react';
@@ -53,6 +54,7 @@ import {
   getNeoToAiTargetFromUrl,
   getOrCreateNeoToAiSession,
   getRemainingNeoToAiMs,
+  refreshNeoToAiSession,
   type NeoToAiSession,
 } from './utils/neoToAi';
 import { Sidebar } from './components/Sidebar';
@@ -350,6 +352,13 @@ export default function App() {
       stopGeneration();
     }
   }, [neoToAiExpired, stopGeneration]);
+
+  const handleRefreshNeoToAi = useCallback(() => {
+    stopGeneration();
+    const fresh = refreshNeoToAiSession();
+    setNeoToAiSession(fresh);
+    setNeoToAiRemainingMs(getRemainingNeoToAiMs(fresh));
+  }, [stopGeneration]);
 
   const handleNewChat = useCallback(() => {
     stopGeneration();
@@ -1488,6 +1497,21 @@ export default function App() {
                 <span className="font-mono tabular-nums shrink-0">
                   {neoToAiExpired ? '0:00' : formatCountdown(neoToAiRemainingMs)}
                 </span>
+                <button
+                  type="button"
+                  data-neo-ai-refresh="true"
+                  onClick={handleRefreshNeoToAi}
+                  aria-label="Refresh Neo to AI session"
+                  title="Reset Neo to AI 5-minute session"
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[11.5px] font-semibold transition-colors shrink-0 active:scale-95 ${
+                    neoToAiExpired
+                      ? 'border-[#9E2118]/35 dark:border-[#F4938A]/35 bg-[#9E2118] dark:bg-[#E05246] text-white hover:opacity-90'
+                      : 'border-[#BED1EB] dark:border-[#2D4980] bg-[#FFFFFF]/80 dark:bg-[#0F1B33] text-[#1D4ED8] dark:text-[#93C5FD] hover:bg-[#DCE9FF] dark:hover:bg-[#1C3360]'
+                  }`}
+                >
+                  <RefreshCw className="w-3 h-3" />
+                  <span>Refresh</span>
+                </button>
               </div>
             </div>
           )}
@@ -1518,6 +1542,7 @@ export default function App() {
                   neoToAiSessionId={neoToAiSession?.sessionId}
                   conversationDisabled={neoToAiExpired}
                   onNeoToAiExpired={() => setNeoToAiRemainingMs(0)}
+                  onRefreshNeoToAi={neoToAiActive ? handleRefreshNeoToAi : undefined}
                 />
               </Suspense>
             </div>
@@ -1554,6 +1579,7 @@ export default function App() {
                   mode={mode}
                   onSelectModel={handleSelectModel}
                   onSelectMode={setMode}
+                  onRefreshNeoToAi={handleRefreshNeoToAi}
                   onOpenCoden={() => setActiveView('coden')}
                   onQuickAction={({
                     prompt,
@@ -1658,6 +1684,8 @@ export default function App() {
                     menuPlacement="top"
                     disabled={neoToAiExpired}
                     disabledNotice="Neo to AI · 5-minute limit reached. Conversation disabled."
+                    disabledActionLabel="Refresh (5:00)"
+                    onDisabledAction={neoToAiActive ? handleRefreshNeoToAi : undefined}
                   />
                 </div>
               </div>
