@@ -49,12 +49,14 @@ import {
 import { extractArtifactsFromMessages } from './utils/artifacts';
 import { calculateContextWindow } from './utils/contextWindow';
 import {
+  applyServerNeoToAiReset,
+  clearLocalNeoToAiSession,
   detectClientAiAgent,
   formatCountdown,
+  getNeoResetTokenFromUrl,
   getNeoToAiTargetFromUrl,
   getOrCreateNeoToAiSession,
   getRemainingNeoToAiMs,
-  refreshNeoToAiSession,
   type NeoToAiSession,
 } from './utils/neoToAi';
 import { Sidebar } from './components/Sidebar';
@@ -145,7 +147,7 @@ export default function App() {
   );
 
   const neoToAiActive = Boolean(neoToAiSession);
-  const neoToAiExpired = neoToAiActive && neoToAiRemainingMs <= 0;
+  const neoToAiExpired = sessionContextChecked && neoToAiActive && neoToAiRemainingMs <= 0;
 
   const abortControllerRef = useRef<AbortController | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -210,19 +212,40 @@ export default function App() {
     saveCodenFiles(codenFiles);
   }, [codenFiles]);
 
-  // Check server-side headers/agent signals for external AI callers (hidden Neo to AI mode)
+  // Check server-side headers/agent signals & armed refresh tokens (timer only starts when an AI opens Neo)
   useEffect(() => {
     let cancelled = false;
     const checkContext = async () => {
       try {
-        const res = await fetch('/api/session-context');
+        const params = new URLSearchParams();
+        if (detectClientAiAgent()) {
+          params.set('clientAi', '1');
+        }
+        const neoReset = getNeoResetTokenFromUrl();
+        if (neoReset) {
+          params.set('neoReset', neoReset);
+        }
+        const qs = params.toString();
+        const res = await fetch(`/api/session-context${qs ? `?${qs}` : ''}`);
         if (res.ok) {
-          const data = (await res.json()) as { isExternalAi?: boolean };
-          if (!cancelled && data.isExternalAi) {
-            const session = getOrCreateNeoToAiSession();
-            setNeoToAiSession(session);
-            setNeoToAiRemainingMs(getRemainingNeoToAiMs(session));
-            setShowNamePrompt(false);
+          const data = (await res.json()) as {
+            isExternalAi?: boolean;
+            resetApplied?: boolean;
+            resetId?: string;
+            startedAt?: number;
+          };
+          if (!cancelled) {
+            if (data.resetApplied && data.resetId && typeof data.startedAt === 'number') {
+              const session = applyServerNeoToAiReset(data.resetId, data.startedAt);
+              setNeoToAiSession(session);
+              setNeoToAiRemainingMs(getRemainingNeoToAiMs(session));
+              setShowNamePrompt(false);
+            } else if (data.isExternalAi) {
+              const session = getOrCreateNeoToAiSession();
+              setNeoToAiSession(session);
+              setNeoToAiRemainingMs(getRemainingNeoToAiMs(session));
+              setShowNamePrompt(false);
+            }
           }
         }
       } catch {
@@ -357,12 +380,34 @@ export default function App() {
     }
   }, [neoToAiExpired, stopGeneration]);
 
-  const handleRefreshNeoToAi = useCallback(() => {
-    stopGeneration();
-    const fresh = refreshNeoToAiSession();
-    setNeoToAiSession(fresh);
-    setNeoToAiRemainingMs(getRemainingNeoToAiMs(fresh));
-  }, [stopGeneration]);
+  const handleRefreshNeoToAi = useCallback(
+    async (password: string): Promise<{ shareUrl: string }> => {
+      stopGeneration();
+      const res = await fetch('/api/neo-to-ai/refresh', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        shareQuery?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'Could not refresh Neo to AI timer.');
+      }
+
+      // Do NOT start the 5-minute timer in the human's browser; wait until another AI opens Neo
+      clearLocalNeoToAiSession();
+      setNeoToAiSession(null);
+      setNeoToAiRemainingMs(0);
+
+      const origin = typeof window !== 'undefined' ? window.location.origin : '';
+      const shareQuery = data.shareQuery || '/?mode=neo-to-ai';
+      return { shareUrl: `${origin}${shareQuery}` };
+    },
+    [stopGeneration]
+  );
 
   const handleNewChat = useCallback(() => {
     stopGeneration();

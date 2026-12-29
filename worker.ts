@@ -61,7 +61,19 @@ const ALLOWED_IMAGE_MIME_TYPES = new Set([
   'image/gif',
 ]);
 const NEO_TO_AI_WINDOW_MS = 5 * 60_000;
+const NEO_TO_AI_REFRESH_PASSWORD = 'Kaithchiela';
+const NEO_TO_AI_SIGNING_SECRET = 'Kaithchiela::neo-to-ai-refresh-v1';
+const NEO_RESET_TOKEN_TTL_MS = 24 * 60 * 60_000;
+
+interface ArmedNeoReset {
+  resetId: string;
+  issuedAt: number;
+  startedAt: number | null;
+}
+
 const neoToAiSessionStarts = new Map<string, number>();
+const neoToAiConsumedResets = new Map<string, number>();
+let neoToAiArmedReset: ArmedNeoReset | null = null;
 
 const SERVER_AI_UA_RE =
   /(ChatGPT-User|OAI-SearchBot|GPTBot|ClaudeBot|Claude-User|Anthropic|PerplexityBot|Perplexity|OpenAI|BrowserUse|AIAgent|HeadlessChrome|Playwright|Puppeteer|Selenium|WebDriver|PhantomJS|Nightmare|curl\/|python-requests|httpx|axios|node-fetch|undici)/i;
@@ -217,6 +229,52 @@ function buildSystemInstruction(
   return parts.join('\n\n');
 }
 
+async function signNeoResetPayload(payload: string): Promise<string> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    'raw',
+    enc.encode(NEO_TO_AI_SIGNING_SECRET),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(payload));
+  return Array.from(new Uint8Array(sig))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('')
+    .slice(0, 32);
+}
+
+async function createSignedNeoResetToken(resetId: string, issuedAt: number): Promise<string> {
+  const payload = `${resetId}.${issuedAt}`;
+  const sig = await signNeoResetPayload(payload);
+  return `${payload}.${sig}`;
+}
+
+async function verifySignedNeoResetToken(
+  raw: string | null | undefined
+): Promise<{ resetId: string; issuedAt: number } | null> {
+  if (!raw || typeof raw !== 'string') return null;
+  const parts = raw.trim().split('.');
+  if (parts.length !== 3) return null;
+  const [resetId, issuedAtStr, sig] = parts;
+  if (!/^[a-zA-Z0-9_-]{8,32}$/.test(resetId)) return null;
+  const issuedAt = Number(issuedAtStr);
+  if (!Number.isFinite(issuedAt) || issuedAt <= 0) return null;
+  const now = Date.now();
+  if (now - issuedAt > NEO_RESET_TOKEN_TTL_MS || issuedAt - now > 5 * 60_000) {
+    return null;
+  }
+  const expected = await signNeoResetPayload(`${resetId}.${issuedAt}`);
+  if (sig.length !== expected.length) return null;
+  let diff = 0;
+  for (let i = 0; i < sig.length; i += 1) {
+    diff |= sig.charCodeAt(i) ^ expected.charCodeAt(i);
+  }
+  if (diff !== 0) return null;
+  return { resetId, issuedAt };
+}
+
 function isExternalAiRequest(request: Request): boolean {
   const ua = request.headers.get('user-agent') || '';
   const referer = request.headers.get('referer') || '';
@@ -240,6 +298,12 @@ function checkNeoToAiSession(
     for (const [k, startedAt] of neoToAiSessionStarts) {
       if (now - startedAt > 60 * 60_000) neoToAiSessionStarts.delete(k);
     }
+  }
+
+  if (neoToAiArmedReset && neoToAiArmedReset.startedAt === null) {
+    neoToAiArmedReset.startedAt = now;
+    neoToAiConsumedResets.set(neoToAiArmedReset.resetId, now);
+    neoToAiSessionStarts.set(`n2ai_${neoToAiArmedReset.resetId}`, now);
   }
 
   const clientIp = request.headers.get('cf-connecting-ip') || 'unknown';
@@ -1072,8 +1136,76 @@ export default {
     if (url.pathname === '/api/health' && request.method === 'GET') {
       return jsonResponse({ status: 'ok' });
     }
+    if (url.pathname === '/api/neo-to-ai/refresh' && request.method === 'POST') {
+      let body: Record<string, unknown>;
+      try {
+        body = (await request.json()) as Record<string, unknown>;
+      } catch {
+        return jsonResponse({ error: 'Invalid request body.' }, 400);
+      }
+      const password = typeof body.password === 'string' ? body.password : '';
+      if (password !== NEO_TO_AI_REFRESH_PASSWORD) {
+        return jsonResponse({ error: 'Incorrect password.' }, 401);
+      }
+
+      const resetId = crypto.randomUUID().replace(/-/g, '').slice(0, 12);
+      const issuedAt = Date.now();
+      neoToAiSessionStarts.clear();
+      neoToAiArmedReset = { resetId, issuedAt, startedAt: null };
+
+      const token = await createSignedNeoResetToken(resetId, issuedAt);
+      return jsonResponse({
+        ok: true,
+        resetId,
+        issuedAt,
+        token,
+        shareQuery: `/?mode=neo-to-ai&neo_reset=${encodeURIComponent(token)}`,
+        armed: true,
+      });
+    }
     if (url.pathname === '/api/session-context' && request.method === 'GET') {
-      return jsonResponse({ isExternalAi: isExternalAiRequest(request) });
+      const isExternalAi = isExternalAiRequest(request);
+      const clientAi = url.searchParams.get('clientAi') === '1';
+      const neoResetRaw = url.searchParams.get('neoReset') || undefined;
+      const aiPresent = isExternalAi || clientAi;
+
+      if (neoResetRaw) {
+        const verified = await verifySignedNeoResetToken(neoResetRaw);
+        if (verified) {
+          let startedAt = neoToAiConsumedResets.get(verified.resetId);
+          if (startedAt === undefined && aiPresent) {
+            startedAt = Date.now();
+            neoToAiConsumedResets.set(verified.resetId, startedAt);
+            neoToAiSessionStarts.set(`n2ai_${verified.resetId}`, startedAt);
+            if (neoToAiArmedReset?.resetId === verified.resetId) {
+              neoToAiArmedReset.startedAt = startedAt;
+            }
+          }
+          if (startedAt !== undefined) {
+            return jsonResponse({
+              isExternalAi,
+              resetApplied: true,
+              resetId: verified.resetId,
+              startedAt,
+            });
+          }
+        }
+      }
+
+      if (aiPresent && neoToAiArmedReset && neoToAiArmedReset.startedAt === null) {
+        const now = Date.now();
+        neoToAiArmedReset.startedAt = now;
+        neoToAiConsumedResets.set(neoToAiArmedReset.resetId, now);
+        neoToAiSessionStarts.set(`n2ai_${neoToAiArmedReset.resetId}`, now);
+        return jsonResponse({
+          isExternalAi,
+          resetApplied: true,
+          resetId: neoToAiArmedReset.resetId,
+          startedAt: now,
+        });
+      }
+
+      return jsonResponse({ isExternalAi });
     }
     if (url.pathname === '/api/chat' && request.method === 'POST') {
       return handleChat(request, env);

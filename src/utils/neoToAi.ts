@@ -1,6 +1,8 @@
 export const NEO_TO_AI_DURATION_MS = 5 * 60_000;
 
 const NEO_TO_AI_STORAGE_KEY = 'neo_to_ai_session_v1';
+const NEO_CONSUMED_RESETS_KEY = 'neo_consumed_resets_v1';
+const RESET_RECORD_TTL_MS = 24 * 60 * 60_000;
 
 export interface NeoToAiSession {
   sessionId: string;
@@ -55,6 +57,7 @@ export function detectClientAiAgent(): boolean {
       params.get('ai') === '1' ||
       params.get('agent') === '1' ||
       params.get('bot') === '1' ||
+      Boolean(params.get('neo_reset')) ||
       hash === '#neo-to-ai' ||
       hash.includes('neo-to-ai')
     ) {
@@ -123,6 +126,123 @@ export function detectClientAiAgent(): boolean {
   }
 
   return false;
+}
+
+export function getNeoResetTokenFromUrl(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const token = new URLSearchParams(window.location.search).get('neo_reset');
+    return token && token.trim() ? token.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearLocalNeoToAiSession(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    sessionStorage.removeItem(NEO_TO_AI_STORAGE_KEY);
+  } catch {
+    // Ignore storage error
+  }
+  try {
+    const url = new URL(window.location.href);
+    const paramsToClear = [
+      'mode',
+      'caller',
+      'source',
+      'neo_to_ai',
+      'neo_ai',
+      'neo2ai',
+      'ai',
+      'agent',
+      'bot',
+      'neo_reset',
+      'model',
+      'neo_model',
+      'target',
+    ];
+    let changed = false;
+    for (const key of paramsToClear) {
+      if (url.searchParams.has(key)) {
+        url.searchParams.delete(key);
+        changed = true;
+      }
+    }
+    if (url.hash.toLowerCase().includes('neo-to-ai')) {
+      url.hash = '';
+      changed = true;
+    }
+    if (changed) {
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    }
+  } catch {
+    // Ignore history errors
+  }
+}
+
+function loadConsumedResets(): Record<string, number> {
+  try {
+    const raw = localStorage.getItem(NEO_CONSUMED_RESETS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const now = Date.now();
+    const cleaned: Record<string, number> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v === 'number' && Number.isFinite(v) && now - v < RESET_RECORD_TTL_MS) {
+        cleaned[k] = v;
+      }
+    }
+    return cleaned;
+  } catch {
+    return {};
+  }
+}
+
+function saveConsumedResets(map: Record<string, number>): void {
+  try {
+    localStorage.setItem(NEO_CONSUMED_RESETS_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota error
+  }
+}
+
+export function applyServerNeoToAiReset(resetId: string, serverStartedAt: number): NeoToAiSession {
+  const consumed = loadConsumedResets();
+  const existing = consumed[resetId];
+  const effectiveStartedAt =
+    typeof existing === 'number' && Number.isFinite(existing)
+      ? Math.min(existing, serverStartedAt)
+      : serverStartedAt;
+
+  consumed[resetId] = effectiveStartedAt;
+  saveConsumedResets(consumed);
+
+  const session: NeoToAiSession = {
+    sessionId: `n2ai_${resetId}`,
+    startedAt: effectiveStartedAt,
+  };
+
+  try {
+    sessionStorage.setItem(NEO_TO_AI_STORAGE_KEY, JSON.stringify(session));
+  } catch {
+    // Ignore storage error
+  }
+
+  try {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('neo_reset')) {
+      url.searchParams.delete('neo_reset');
+      if (!url.searchParams.has('mode')) {
+        url.searchParams.set('mode', 'neo-to-ai');
+      }
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    }
+  } catch {
+    // Ignore history error
+  }
+
+  return session;
 }
 
 function createFreshNeoToAiSession(): NeoToAiSession {

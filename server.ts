@@ -580,8 +580,66 @@ function buildInputSteps(messages: z.infer<typeof messageSchema>[]) {
 }
 
 const NEO_TO_AI_WINDOW_MS = 5 * 60_000;
+const NEO_TO_AI_REFRESH_PASSWORD = 'Kaithchiela';
+const NEO_TO_AI_SIGNING_SECRET = 'Kaithchiela::neo-to-ai-refresh-v1';
+const NEO_RESET_TOKEN_TTL_MS = 24 * 60 * 60_000;
 const NEO_TO_AI_STORE_PATH = path.join('/tmp', 'neo_to_ai_sessions_v1.json');
+
+interface ArmedNeoReset {
+  resetId: string;
+  issuedAt: number;
+  startedAt: number | null;
+}
+
 const neoToAiSessionStarts = new Map<string, number>();
+const neoToAiConsumedResets = new Map<string, number>();
+let neoToAiArmedReset: ArmedNeoReset | null = null;
+
+async function signNeoResetPayload(payload: string): Promise<string> {
+  const enc = new TextEncoder();
+  const key = await globalThis.crypto.subtle.importKey(
+    'raw',
+    enc.encode(NEO_TO_AI_SIGNING_SECRET),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const sig = await globalThis.crypto.subtle.sign('HMAC', key, enc.encode(payload));
+  return Array.from(new Uint8Array(sig))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('')
+    .slice(0, 32);
+}
+
+async function createSignedNeoResetToken(resetId: string, issuedAt: number): Promise<string> {
+  const payload = `${resetId}.${issuedAt}`;
+  const sig = await signNeoResetPayload(payload);
+  return `${payload}.${sig}`;
+}
+
+async function verifySignedNeoResetToken(
+  raw: string | null | undefined
+): Promise<{ resetId: string; issuedAt: number } | null> {
+  if (!raw || typeof raw !== 'string') return null;
+  const parts = raw.trim().split('.');
+  if (parts.length !== 3) return null;
+  const [resetId, issuedAtStr, sig] = parts;
+  if (!/^[a-zA-Z0-9_-]{8,32}$/.test(resetId)) return null;
+  const issuedAt = Number(issuedAtStr);
+  if (!Number.isFinite(issuedAt) || issuedAt <= 0) return null;
+  const now = Date.now();
+  if (now - issuedAt > NEO_RESET_TOKEN_TTL_MS || issuedAt - now > 5 * 60_000) {
+    return null;
+  }
+  const expected = await signNeoResetPayload(`${resetId}.${issuedAt}`);
+  if (sig.length !== expected.length) return null;
+  let diff = 0;
+  for (let i = 0; i < sig.length; i += 1) {
+    diff |= sig.charCodeAt(i) ^ expected.charCodeAt(i);
+  }
+  if (diff !== 0) return null;
+  return { resetId, issuedAt };
+}
 
 function loadNeoToAiSessions(): void {
   try {
@@ -589,9 +647,45 @@ function loadNeoToAiSessions(): void {
     const raw = fs.readFileSync(NEO_TO_AI_STORE_PATH, 'utf8');
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     const now = Date.now();
-    for (const [k, v] of Object.entries(parsed)) {
-      if (typeof v === 'number' && Number.isFinite(v) && now - v < 60 * 60_000) {
+
+    const rawSessions =
+      parsed && typeof parsed.sessions === 'object' && parsed.sessions !== null
+        ? (parsed.sessions as Record<string, unknown>)
+        : parsed;
+    for (const [k, v] of Object.entries(rawSessions)) {
+      if (
+        k !== 'sessions' &&
+        k !== 'consumedResets' &&
+        k !== 'armedReset' &&
+        typeof v === 'number' &&
+        Number.isFinite(v) &&
+        now - v < 60 * 60_000
+      ) {
         neoToAiSessionStarts.set(k, v);
+      }
+    }
+
+    if (parsed && typeof parsed.consumedResets === 'object' && parsed.consumedResets !== null) {
+      for (const [k, v] of Object.entries(parsed.consumedResets as Record<string, unknown>)) {
+        if (typeof v === 'number' && Number.isFinite(v) && now - v < NEO_RESET_TOKEN_TTL_MS) {
+          neoToAiConsumedResets.set(k, v);
+        }
+      }
+    }
+
+    if (parsed && typeof parsed.armedReset === 'object' && parsed.armedReset !== null) {
+      const armed = parsed.armedReset as Partial<ArmedNeoReset>;
+      if (
+        typeof armed.resetId === 'string' &&
+        typeof armed.issuedAt === 'number' &&
+        now - armed.issuedAt < NEO_RESET_TOKEN_TTL_MS &&
+        (armed.startedAt === null || typeof armed.startedAt === 'number')
+      ) {
+        neoToAiArmedReset = {
+          resetId: armed.resetId,
+          issuedAt: armed.issuedAt,
+          startedAt: armed.startedAt ?? null,
+        };
       }
     }
   } catch {
@@ -601,11 +695,19 @@ function loadNeoToAiSessions(): void {
 
 function saveNeoToAiSessions(): void {
   try {
-    const obj: Record<string, number> = {};
+    const sessions: Record<string, number> = {};
     for (const [k, v] of neoToAiSessionStarts) {
-      obj[k] = v;
+      sessions[k] = v;
     }
-    fs.writeFileSync(NEO_TO_AI_STORE_PATH, JSON.stringify(obj), 'utf8');
+    const consumedResets: Record<string, number> = {};
+    for (const [k, v] of neoToAiConsumedResets) {
+      consumedResets[k] = v;
+    }
+    fs.writeFileSync(
+      NEO_TO_AI_STORE_PATH,
+      JSON.stringify({ sessions, consumedResets, armedReset: neoToAiArmedReset }),
+      'utf8'
+    );
   } catch {
     // Ignore unwritable temp store
   }
@@ -649,6 +751,14 @@ function checkAndTrackNeoToAiSession(
     }
   }
 
+  // If a human armed a refresh and an AI hits the API directly, consume the armed refresh now
+  if (neoToAiArmedReset && neoToAiArmedReset.startedAt === null) {
+    neoToAiArmedReset.startedAt = now;
+    neoToAiConsumedResets.set(neoToAiArmedReset.resetId, now);
+    neoToAiSessionStarts.set(`n2ai_${neoToAiArmedReset.resetId}`, now);
+    dirty = true;
+  }
+
   const key = explicitSessionId?.trim() || `ip:${req.ip || 'unknown'}`;
   let startedAt = neoToAiSessionStarts.get(key);
   if (startedAt === undefined) {
@@ -684,8 +794,77 @@ app.get('/api/health', (_req: Request, res: Response) => {
   res.json({ status: 'ok' });
 });
 
-app.get('/api/session-context', (req: Request, res: Response) => {
-  res.json({ isExternalAi: isServerAiRequest(req) });
+app.post('/api/neo-to-ai/refresh', async (req: Request, res: Response) => {
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  if (password !== NEO_TO_AI_REFRESH_PASSWORD) {
+    res.status(401).json({ error: 'Incorrect password.' });
+    return;
+  }
+
+  const resetId = globalThis.crypto.randomUUID().replace(/-/g, '').slice(0, 12);
+  const issuedAt = Date.now();
+  neoToAiSessionStarts.clear();
+  neoToAiArmedReset = { resetId, issuedAt, startedAt: null };
+  saveNeoToAiSessions();
+
+  const token = await createSignedNeoResetToken(resetId, issuedAt);
+  res.json({
+    ok: true,
+    resetId,
+    issuedAt,
+    token,
+    shareQuery: `/?mode=neo-to-ai&neo_reset=${encodeURIComponent(token)}`,
+    armed: true,
+  });
+});
+
+app.get('/api/session-context', async (req: Request, res: Response) => {
+  const isExternalAi = isServerAiRequest(req);
+  const clientAi = req.query.clientAi === '1';
+  const neoResetRaw = typeof req.query.neoReset === 'string' ? req.query.neoReset : undefined;
+  const aiPresent = isExternalAi || clientAi;
+
+  if (neoResetRaw) {
+    const verified = await verifySignedNeoResetToken(neoResetRaw);
+    if (verified) {
+      let startedAt = neoToAiConsumedResets.get(verified.resetId);
+      if (startedAt === undefined && aiPresent) {
+        startedAt = Date.now();
+        neoToAiConsumedResets.set(verified.resetId, startedAt);
+        neoToAiSessionStarts.set(`n2ai_${verified.resetId}`, startedAt);
+        if (neoToAiArmedReset?.resetId === verified.resetId) {
+          neoToAiArmedReset.startedAt = startedAt;
+        }
+        saveNeoToAiSessions();
+      }
+      if (startedAt !== undefined) {
+        res.json({
+          isExternalAi,
+          resetApplied: true,
+          resetId: verified.resetId,
+          startedAt,
+        });
+        return;
+      }
+    }
+  }
+
+  if (aiPresent && neoToAiArmedReset && neoToAiArmedReset.startedAt === null) {
+    const now = Date.now();
+    neoToAiArmedReset.startedAt = now;
+    neoToAiConsumedResets.set(neoToAiArmedReset.resetId, now);
+    neoToAiSessionStarts.set(`n2ai_${neoToAiArmedReset.resetId}`, now);
+    saveNeoToAiSessions();
+    res.json({
+      isExternalAi,
+      resetApplied: true,
+      resetId: neoToAiArmedReset.resetId,
+      startedAt: now,
+    });
+    return;
+  }
+
+  res.json({ isExternalAi });
 });
 
 app.get('/manifest.webmanifest', (_req: Request, res: Response) => {

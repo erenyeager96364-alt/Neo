@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowLeft,
   Bot,
+  Check,
   CheckCircle2,
+  Copy,
   Eye,
   EyeOff,
   Lock,
@@ -36,7 +38,7 @@ interface SettingsModalProps {
   neoToAiActive: boolean;
   neoToAiExpired: boolean;
   neoToAiRemainingMs: number;
-  onRefreshNeoToAi: () => void;
+  onRefreshNeoToAi: (password: string) => Promise<{ shareUrl: string }>;
 }
 
 export function SettingsModal({
@@ -56,10 +58,15 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const [view, setView] = useState<SettingsView>('main');
   const [passwordInput, setPasswordInput] = useState('');
+  const [verifiedPassword, setVerifiedPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
   const [timerRefreshed, setTimerRefreshed] = useState(false);
+  const [shareUrl, setShareUrl] = useState('');
+  const [copiedLink, setCopiedLink] = useState(false);
 
   const passwordInputRef = useRef<HTMLInputElement>(null);
 
@@ -68,10 +75,15 @@ export function SettingsModal({
     if (!isOpen) {
       setView('main');
       setPasswordInput('');
+      setVerifiedPassword('');
       setShowPassword(false);
       setPasswordError(null);
       setConfirmClear(false);
+      setIsRefreshing(false);
+      setRefreshError(null);
       setTimerRefreshed(false);
+      setShareUrl('');
+      setCopiedLink(false);
     }
   }, [isOpen]);
 
@@ -99,17 +111,23 @@ export function SettingsModal({
 
   const handleOpenRefreshPassword = () => {
     setPasswordInput('');
+    setVerifiedPassword('');
     setShowPassword(false);
     setPasswordError(null);
+    setRefreshError(null);
     setTimerRefreshed(false);
+    setShareUrl('');
+    setCopiedLink(false);
     setView('password');
   };
 
   const handleVerifyPassword = (e: FormEvent) => {
     e.preventDefault();
     if (passwordInput === REFRESH_ACCESS_PASSWORD) {
+      setVerifiedPassword(passwordInput);
       setPasswordInput('');
       setPasswordError(null);
+      setRefreshError(null);
       setTimerRefreshed(false);
       setView('unlocked');
     } else {
@@ -118,9 +136,33 @@ export function SettingsModal({
     }
   };
 
-  const handleTriggerRefreshTimer = () => {
-    onRefreshNeoToAi();
-    setTimerRefreshed(true);
+  const handleTriggerRefreshTimer = async () => {
+    if (isRefreshing) return;
+    setIsRefreshing(true);
+    setRefreshError(null);
+    setCopiedLink(false);
+    try {
+      const result = await onRefreshNeoToAi(verifiedPassword);
+      setShareUrl(result.shareUrl);
+      setTimerRefreshed(true);
+    } catch (err) {
+      setRefreshError(
+        err instanceof Error ? err.message : 'Could not refresh Neo to AI timer.'
+      );
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
+
+  const handleCopyShareUrl = async () => {
+    if (!shareUrl) return;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 2000);
+    } catch {
+      setCopiedLink(false);
+    }
   };
 
   return (
@@ -405,45 +447,94 @@ export function SettingsModal({
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FFFFFF] dark:bg-[#162542] border border-[#C8D8EE] dark:border-[#2D4980] font-mono tabular-nums text-[12px] font-semibold text-[#1D4ED8] dark:text-[#93C5FD] shrink-0">
                     <Bot className="w-3.5 h-3.5" />
                     <span>
-                      {neoToAiActive
-                        ? neoToAiExpired
-                          ? '0:00'
-                          : formatCountdown(neoToAiRemainingMs)
-                        : '5:00'}
+                      {timerRefreshed
+                        ? 'Armed'
+                        : neoToAiActive
+                          ? neoToAiExpired
+                            ? '0:00'
+                            : formatCountdown(neoToAiRemainingMs)
+                          : '5:00'}
                     </span>
                   </span>
                 </div>
 
                 <p className="text-[13px] leading-relaxed text-[#4D658F] dark:text-[#89A9DC]">
                   {timerRefreshed
-                    ? 'The Neo to AI timer has been refreshed to a full 5:00 window and is ready to go again.'
+                    ? 'Neo to AI is refreshed and armed. The 5:00 timer will only start when another AI opens Neo.'
                     : neoToAiExpired
-                      ? 'The 5-minute Neo to AI limit has been reached. Press the button below to reset the timer and resume.'
+                      ? 'The 5-minute Neo to AI limit has been reached. Press the button below to refresh the limit for the next AI visit.'
                       : neoToAiActive
-                        ? 'Reset the Neo to AI timer back to a full 5:00 window.'
-                        : 'Start or refresh a fresh 5:00 Neo to AI session limit ready to go.'}
+                        ? 'Reset the Neo to AI limit so the next AI session gets a fresh 5:00 window when it opens Neo.'
+                        : 'Refresh and arm a fresh 5:00 Neo to AI window. Countdown begins only when another AI opens Neo.'}
                 </p>
               </div>
 
-              {timerRefreshed && (
-                <div
-                  role="status"
-                  aria-live="polite"
-                  className="flex items-center gap-2 rounded-xl border border-[#A7E3C2] dark:border-[#21593C] bg-[#ECFDF3] dark:bg-[#112A1D] px-3.5 py-2.5 text-[13px] font-medium text-[#0F6E3D] dark:text-[#6EE7A8]"
+              {refreshError && (
+                <p
+                  role="alert"
+                  className="text-[12.5px] font-medium text-[#B42318] dark:text-[#F07D73]"
                 >
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span>Neo to AI timer refreshed · 5:00 limit ready to go again!</span>
+                  {refreshError}
+                </p>
+              )}
+
+              {timerRefreshed && (
+                <div className="space-y-3">
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="flex items-center gap-2 rounded-xl border border-[#A7E3C2] dark:border-[#21593C] bg-[#ECFDF3] dark:bg-[#112A1D] px-3.5 py-2.5 text-[13px] font-medium text-[#0F6E3D] dark:text-[#6EE7A8]"
+                  >
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>Refreshed! Timer starts when an AI opens Neo.</span>
+                  </div>
+
+                  {shareUrl && (
+                    <div className="rounded-xl border border-[#C8D8EE] dark:border-[#2D4980] bg-[#F7FAFE] dark:bg-[#0F1B33] p-3 space-y-2">
+                      <div className="text-[11.5px] font-medium text-[#4D658F] dark:text-[#89A9DC]">
+                        Link for the other AI (starts 5:00 timer on open)
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          readOnly
+                          value={shareUrl}
+                          onFocus={(e) => e.currentTarget.select()}
+                          aria-label="Refreshed Neo to AI link"
+                          className="flex-1 min-w-0 h-9 px-2.5 rounded-lg border border-[#C8D8EE] dark:border-[#2D4980] bg-[#FFFFFF] dark:bg-[#13203A] font-mono text-[11.5px] text-[#0F1B33] dark:text-[#EEF4FF] outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyShareUrl()}
+                          className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] dark:bg-[#3B82F6] dark:hover:bg-[#2563EB] text-white text-[12px] font-semibold transition-colors shrink-0 active:scale-95"
+                        >
+                          {copiedLink ? (
+                            <>
+                              <Check className="w-3.5 h-3.5" />
+                              <span>Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3.5 h-3.5" />
+                              <span>Copy Link</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
               <button
                 type="button"
                 data-neo-settings-refresh-timer="true"
-                onClick={handleTriggerRefreshTimer}
-                className="w-full h-11 inline-flex items-center justify-center gap-2 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] dark:bg-[#3B82F6] dark:hover:bg-[#2563EB] text-white text-[13.5px] font-semibold transition-colors active:scale-[0.99]"
+                disabled={isRefreshing}
+                onClick={() => void handleTriggerRefreshTimer()}
+                className="w-full h-11 inline-flex items-center justify-center gap-2 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] dark:bg-[#3B82F6] dark:hover:bg-[#2563EB] disabled:opacity-60 text-white text-[13.5px] font-semibold transition-colors active:scale-[0.99]"
               >
-                <RefreshCw className="w-4 h-4" />
-                <span>Refresh Neo to AI Timer</span>
+                <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+                <span>{isRefreshing ? 'Refreshing…' : 'Refresh Neo to AI Timer'}</span>
               </button>
 
               {timerRefreshed && (
