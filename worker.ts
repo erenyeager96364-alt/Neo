@@ -1035,6 +1035,31 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
+async function extractImageBase64(result: unknown): Promise<string> {
+  if (!result) return '';
+  if (typeof result === 'object' && 'image' in result) {
+    const imgField = (result as { image?: unknown }).image;
+    if (typeof imgField === 'string' && imgField.length > 0) {
+      return imgField.replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, '').trim();
+    }
+  }
+  if (result instanceof Response) {
+    const arr = new Uint8Array(await result.arrayBuffer());
+    return arr.byteLength > 0 ? bytesToBase64(arr) : '';
+  }
+  if (result instanceof ReadableStream) {
+    const arr = new Uint8Array(await new Response(result).arrayBuffer());
+    return arr.byteLength > 0 ? bytesToBase64(arr) : '';
+  }
+  if (result instanceof ArrayBuffer) {
+    return result.byteLength > 0 ? bytesToBase64(new Uint8Array(result)) : '';
+  }
+  if (result instanceof Uint8Array) {
+    return result.byteLength > 0 ? bytesToBase64(result) : '';
+  }
+  return '';
+}
+
 async function handleImage(request: Request, env: Env): Promise<Response> {
   if (!env.AI) {
     return jsonResponse(
@@ -1075,58 +1100,67 @@ async function handleImage(request: Request, env: Env): Promise<Response> {
   const rawSteps = typeof body.steps === 'number' && Number.isFinite(body.steps) ? body.steps : 4;
   const steps = Math.max(1, Math.min(8, Math.round(rawSteps)));
 
-  try {
-    const result = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', {
-      prompt,
-      steps,
-      seed: Math.floor(Math.random() * 1_000_000_000),
-    });
+  const attempts: Array<{ model: string; inputs: Record<string, unknown> }> = [
+    { model: '@cf/black-forest-labs/flux-1-schnell', inputs: { prompt, steps } },
+    { model: '@cf/black-forest-labs/flux-1-schnell', inputs: { prompt } },
+    { model: '@cf/leonardo/lucid-origin', inputs: { prompt } },
+    { model: '@cf/stabilityai/stable-diffusion-xl-base-1.0', inputs: { prompt } },
+    { model: '@cf/lykon/dreamshaper-8-lcm', inputs: { prompt } },
+  ];
 
-    let base64 = '';
-    if (result && typeof result === 'object' && 'image' in result) {
-      const imgField = (result as { image?: unknown }).image;
-      if (typeof imgField === 'string' && imgField.length > 0) {
-        base64 = imgField.replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, '').trim();
+  let lastErrorMsg = '';
+  for (const attempt of attempts) {
+    try {
+      const result = await env.AI.run(attempt.model, attempt.inputs);
+      const base64 = await extractImageBase64(result);
+      if (base64) {
+        const mimeType = sniffImageMimeFromBase64(base64);
+        return jsonResponse({
+          image: `data:${mimeType};base64,${base64}`,
+          mimeType,
+          prompt,
+          model: attempt.model,
+        });
       }
-    } else if (result instanceof ReadableStream) {
-      const arr = new Uint8Array(await new Response(result).arrayBuffer());
-      if (arr.byteLength > 0) base64 = bytesToBase64(arr);
-    } else if (result instanceof ArrayBuffer) {
-      base64 = bytesToBase64(new Uint8Array(result));
-    } else if (result instanceof Uint8Array) {
-      base64 = bytesToBase64(result);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err ?? '');
+      lastErrorMsg = msg;
+      const lower = msg.toLowerCase();
+      if (
+        lower.includes('429') ||
+        lower.includes('3036') ||
+        lower.includes('neuron') ||
+        lower.includes('quota') ||
+        lower.includes('daily limit') ||
+        lower.includes('account limited')
+      ) {
+        return jsonResponse(
+          {
+            error:
+              "Today's free image allowance (10,000 Workers AI Neurons) has been reached. It resets automatically at 00:00 UTC with no charges.",
+          },
+          429
+        );
+      }
     }
+  }
 
-    if (!base64) {
-      return jsonResponse(
-        { error: 'Image generator returned an empty result. Please try again.' },
-        502
-      );
-    }
-
-    const mimeType = sniffImageMimeFromBase64(base64);
-    return jsonResponse({
-      image: `data:${mimeType};base64,${base64}`,
-      mimeType,
-      prompt,
-    });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err ?? '');
-    const lower = msg.toLowerCase();
-    if (lower.includes('429') || lower.includes('neuron') || lower.includes('quota') || lower.includes('limit')) {
-      return jsonResponse(
-        {
-          error:
-            "Today's free image allowance (10,000 Workers AI Neurons) has been reached. It resets automatically at 00:00 UTC with no charges.",
-        },
-        429
-      );
-    }
+  const lowerLast = lastErrorMsg.toLowerCase();
+  if (lowerLast.includes('3030') || lowerLast.includes('nsfw') || lowerLast.includes('safety')) {
     return jsonResponse(
-      { error: 'Could not generate that image right now. Please try a different prompt.' },
-      500
+      { error: 'That prompt was blocked by the image safety filter. Please rephrase it slightly.' },
+      400
     );
   }
+
+  return jsonResponse(
+    {
+      error: lastErrorMsg
+        ? `Could not generate that image right now (${lastErrorMsg.slice(0, 140)}). Please try again.`
+        : 'Could not generate that image right now. Please try a different prompt.',
+    },
+    500
+  );
 }
 
 export default {

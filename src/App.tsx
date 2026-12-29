@@ -11,6 +11,8 @@ import {
   Settings,
   Sun,
   Terminal,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import {
   normalizeEffort,
@@ -59,6 +61,16 @@ import {
   getRemainingNeoToAiMs,
   type NeoToAiSession,
 } from './utils/neoToAi';
+import {
+  isSpeechSupported,
+  loadVoiceEnabled,
+  loadVoiceName,
+  primeNeoSpeech,
+  saveVoiceEnabled,
+  saveVoiceName,
+  speakNeoText,
+  stopNeoSpeech,
+} from './utils/voice';
 import { Sidebar } from './components/Sidebar';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import { MessageItem } from './components/MessageItem';
@@ -102,6 +114,9 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [voiceEnabled, setVoiceEnabled] = useState<boolean>(() => loadVoiceEnabled());
+  const [voiceName, setVoiceName] = useState<string>(() => loadVoiceName());
+  const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
 
   const [input, setInput] = useState('');
   const [attachments, setAttachments] = useState<Attachment[]>([]);
@@ -152,6 +167,24 @@ export default function App() {
   const abortControllerRef = useRef<AbortController | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const isNearBottomRef = useRef(true);
+  const voiceEnabledRef = useRef(voiceEnabled);
+  const voiceNameRef = useRef(voiceName);
+
+  useEffect(() => {
+    voiceEnabledRef.current = voiceEnabled;
+    saveVoiceEnabled(voiceEnabled);
+  }, [voiceEnabled]);
+
+  useEffect(() => {
+    voiceNameRef.current = voiceName;
+    saveVoiceName(voiceName);
+  }, [voiceName]);
+
+  useEffect(() => {
+    return () => {
+      stopNeoSpeech();
+    };
+  }, []);
 
   const activeConversation = useMemo(
     () => conversations.find((c) => c.id === activeId) ?? null,
@@ -359,6 +392,8 @@ export default function App() {
     abortControllerRef.current = null;
     setIsStreaming(false);
     setStreamingMessageId(null);
+    stopNeoSpeech();
+    setSpeakingMessageId(null);
   }, []);
 
   // Enforce strict 5-minute countdown timer when Neo to AI mode is active
@@ -767,6 +802,16 @@ export default function App() {
         if (shouldAutoTitle && !skipAutoTitle && accumulatedText.trim()) {
           void generateAutoTitle(convId, firstUserPrompt, accumulatedText);
         }
+        if (voiceEnabledRef.current && accumulatedText.trim()) {
+          speakNeoText(accumulatedText, {
+            voiceName: voiceNameRef.current,
+            onStart: () => setSpeakingMessageId(assistantMessageId),
+            onEnd: () =>
+              setSpeakingMessageId((cur) => (cur === assistantMessageId ? null : cur)),
+            onError: () =>
+              setSpeakingMessageId((cur) => (cur === assistantMessageId ? null : cur)),
+          });
+        }
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') {
           if (!accumulatedText.trim() && !accumulatedThought.trim()) {
@@ -902,6 +947,12 @@ export default function App() {
       const text = (overrideText ?? input).trim();
       const pendingAttachments = overrideText ? [] : attachments;
       if (!text && pendingAttachments.length === 0) return;
+
+      stopNeoSpeech();
+      setSpeakingMessageId(null);
+      if (voiceEnabledRef.current) {
+        primeNeoSpeech();
+      }
 
       const effectiveModel = overrideModel ?? model;
       const effectiveMode = overrideMode ?? mode;
@@ -1065,6 +1116,12 @@ export default function App() {
       const idx = activeConversation.messages.findIndex((m) => m.id === assistantMessageId);
       if (idx <= 0) return;
 
+      stopNeoSpeech();
+      setSpeakingMessageId(null);
+      if (voiceEnabledRef.current) {
+        primeNeoSpeech();
+      }
+
       const historyBefore = activeConversation.messages.slice(0, idx);
       const lastUser = [...historyBefore].reverse().find((m) => m.role === 'user');
       if (!lastUser) return;
@@ -1151,6 +1208,12 @@ export default function App() {
       if (!activeConversation || isStreaming || neoToAiExpired) return;
       const idx = activeConversation.messages.findIndex((m) => m.id === messageId);
       if (idx === -1) return;
+
+      stopNeoSpeech();
+      setSpeakingMessageId(null);
+      if (voiceEnabledRef.current) {
+        primeNeoSpeech();
+      }
 
       const prior = activeConversation.messages.slice(0, idx);
       const originalUser = activeConversation.messages[idx];
@@ -1245,6 +1308,36 @@ export default function App() {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   }, []);
 
+  const handleToggleVoice = useCallback(() => {
+    setVoiceEnabled((prev) => {
+      const next = !prev;
+      if (next) {
+        primeNeoSpeech();
+      } else {
+        stopNeoSpeech();
+        setSpeakingMessageId(null);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleToggleSpeakMessage = useCallback(
+    (messageId: string, text: string) => {
+      if (speakingMessageId === messageId) {
+        stopNeoSpeech();
+        setSpeakingMessageId(null);
+        return;
+      }
+      speakNeoText(text, {
+        voiceName: voiceNameRef.current,
+        onStart: () => setSpeakingMessageId(messageId),
+        onEnd: () => setSpeakingMessageId((cur) => (cur === messageId ? null : cur)),
+        onError: () => setSpeakingMessageId((cur) => (cur === messageId ? null : cur)),
+      });
+    },
+    [speakingMessageId]
+  );
+
   const handleSelectModel = useCallback((nextModel: NeoModelId) => {
     setModel(nextModel);
     setEffort(nextModel === 'onyx' ? 'low' : nextModel === 'argo' ? 'high' : 'medium');
@@ -1329,6 +1422,10 @@ export default function App() {
         neoToAiExpired={neoToAiExpired}
         neoToAiRemainingMs={neoToAiRemainingMs}
         onRefreshNeoToAi={handleRefreshNeoToAi}
+        voiceEnabled={voiceEnabled}
+        onToggleVoice={handleToggleVoice}
+        voiceName={voiceName}
+        onSelectVoiceName={setVoiceName}
       />
 
       <Sidebar
@@ -1436,12 +1533,12 @@ export default function App() {
               ) : null}
             </div>
 
-            <div className="flex items-center gap-1 shrink-0">
+            <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
               {activeView === 'chat' && conversationArtifacts.length > 0 && (
                 <button
                   type="button"
                   onClick={handleToggleArtifactPanel}
-                  className={`inline-flex items-center gap-1.5 px-2.5 h-9 rounded-full text-[12.5px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 h-8 sm:h-9 rounded-full text-[12.5px] font-medium transition-colors whitespace-nowrap shrink-0 ${
                     activeArtifact
                       ? 'bg-[#DCE9FF] dark:bg-[#183268] text-[#1D4ED8] dark:text-[#93C5FD]'
                       : 'text-[#2F4670] dark:text-[#A6BFEA] hover:text-[#0F1B33] dark:hover:text-[#EEF4FF] hover:bg-[#DAE5F5] dark:hover:bg-[#1C2F54]'
@@ -1463,11 +1560,33 @@ export default function App() {
                 onNewChat={handleNewChat}
               />
 
+              {isSpeechSupported() && (
+                <button
+                  type="button"
+                  data-neo-voice-toggle="true"
+                  onClick={handleToggleVoice}
+                  aria-pressed={voiceEnabled}
+                  aria-label={voiceEnabled ? 'Turn Neo voice off' : 'Turn Neo voice on'}
+                  title={voiceEnabled ? 'Neo Voice: On' : 'Neo Voice: Off'}
+                  className={`inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-full transition-colors shrink-0 active:scale-95 ${
+                    voiceEnabled
+                      ? 'bg-[#DCE9FF] dark:bg-[#1D3E80] text-[#1D4ED8] dark:text-[#93C5FD]'
+                      : 'text-[#3B527D] dark:text-[#9BB6E6] hover:text-[#0F1B33] dark:hover:text-[#EEF4FF] hover:bg-[#DAE5F5] dark:hover:bg-[#1C2F54]'
+                  }`}
+                >
+                  {voiceEnabled ? (
+                    <Volume2 className="w-[17px] h-[17px]" />
+                  ) : (
+                    <VolumeX className="w-[17px] h-[17px]" />
+                  )}
+                </button>
+              )}
+
               {!isStandaloneApp && (
                 <button
                   type="button"
                   onClick={() => void handleToggleExpand()}
-                  className="inline-flex items-center justify-center w-9 h-9 rounded-full text-[#3B527D] dark:text-[#9BB6E6] hover:text-[#0F1B33] dark:hover:text-[#EEF4FF] hover:bg-[#DAE5F5] dark:hover:bg-[#1C2F54] transition-colors shrink-0 active:scale-95"
+                  className="inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-full text-[#3B527D] dark:text-[#9BB6E6] hover:text-[#0F1B33] dark:hover:text-[#EEF4FF] hover:bg-[#DAE5F5] dark:hover:bg-[#1C2F54] transition-colors shrink-0 active:scale-95"
                   aria-label={isExpanded ? 'Exit full screen' : 'Expand chatbot'}
                   title={isExpanded ? 'Exit full screen' : 'Expand chatbot'}
                 >
@@ -1482,7 +1601,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={toggleTheme}
-                className="inline-flex items-center justify-center w-9 h-9 rounded-full text-[#3B527D] dark:text-[#9BB6E6] hover:text-[#0F1B33] dark:hover:text-[#EEF4FF] hover:bg-[#DAE5F5] dark:hover:bg-[#1C2F54] transition-colors shrink-0 active:scale-95"
+                className="inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-full text-[#3B527D] dark:text-[#9BB6E6] hover:text-[#0F1B33] dark:hover:text-[#EEF4FF] hover:bg-[#DAE5F5] dark:hover:bg-[#1C2F54] transition-colors shrink-0 active:scale-95"
                 aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
                 title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
               >
@@ -1497,7 +1616,7 @@ export default function App() {
                 type="button"
                 data-neo-open-settings="true"
                 onClick={() => setSettingsOpen(true)}
-                className="inline-flex items-center justify-center w-9 h-9 rounded-full text-[#3B527D] dark:text-[#9BB6E6] hover:text-[#0F1B33] dark:hover:text-[#EEF4FF] hover:bg-[#DAE5F5] dark:hover:bg-[#1C2F54] transition-colors shrink-0 active:scale-95"
+                className="inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-full text-[#3B527D] dark:text-[#9BB6E6] hover:text-[#0F1B33] dark:hover:text-[#EEF4FF] hover:bg-[#DAE5F5] dark:hover:bg-[#1C2F54] transition-colors shrink-0 active:scale-95"
                 aria-label="Open settings"
                 title="Settings"
               >
@@ -1508,7 +1627,7 @@ export default function App() {
                 type="button"
                 onClick={handleToggleIncognito}
                 aria-pressed={activeIsIncognito}
-                className={`inline-flex items-center justify-center w-9 h-9 rounded-full transition-colors shrink-0 active:scale-95 ${
+                className={`inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-full transition-colors shrink-0 active:scale-95 ${
                   activeIsIncognito
                     ? 'bg-[#DCE9FF] dark:bg-[#1D3E80] text-[#1D4ED8] dark:text-[#93C5FD]'
                     : 'text-[#3B527D] dark:text-[#DCE8FF] hover:text-[#0F1B33] dark:hover:text-[#EEF4FF] hover:bg-[#DAE5F5] dark:hover:bg-[#1C2F54]'
@@ -1693,6 +1812,7 @@ export default function App() {
                           message={msg}
                           isStreaming={isStreaming && msg.id === streamingMessageId}
                           isLastAssistant={msg.id === lastAssistantId}
+                          isSpeaking={speakingMessageId === msg.id}
                           onRegenerate={
                             msg.role === 'assistant' && !neoToAiExpired
                               ? () => handleRegenerate(msg.id)
@@ -1705,6 +1825,11 @@ export default function App() {
                           }
                           onFeedback={
                             msg.role === 'assistant' ? handleFeedback : undefined
+                          }
+                          onToggleSpeak={
+                            msg.role === 'assistant' && msg.text && isSpeechSupported()
+                              ? () => handleToggleSpeakMessage(msg.id, msg.text)
+                              : undefined
                           }
                           onOpenArtifact={(artifact) => setActiveArtifact(artifact)}
                         />

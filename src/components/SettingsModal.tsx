@@ -16,10 +16,18 @@ import {
   Sun,
   Trash2,
   UserRound,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import type { ThemeMode } from '../types/chat';
 import { formatCountdown } from '../utils/neoToAi';
+import {
+  getAvailableVoices,
+  isSpeechSupported,
+  speakNeoText,
+  stopNeoSpeech,
+} from '../utils/voice';
 
 const REFRESH_ACCESS_PASSWORD = 'Kaithchiela';
 
@@ -39,6 +47,10 @@ interface SettingsModalProps {
   neoToAiExpired: boolean;
   neoToAiRemainingMs: number;
   onRefreshNeoToAi: (password: string) => Promise<{ shareUrl: string }>;
+  voiceEnabled: boolean;
+  onToggleVoice: () => void;
+  voiceName: string;
+  onSelectVoiceName: (name: string) => void;
 }
 
 export function SettingsModal({
@@ -55,8 +67,15 @@ export function SettingsModal({
   neoToAiExpired,
   neoToAiRemainingMs,
   onRefreshNeoToAi,
+  voiceEnabled,
+  onToggleVoice,
+  voiceName,
+  onSelectVoiceName,
 }: SettingsModalProps) {
   const [view, setView] = useState<SettingsView>('main');
+  const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>(() =>
+    getAvailableVoices()
+  );
   const [passwordInput, setPasswordInput] = useState('');
   const [verifiedPassword, setVerifiedPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -106,6 +125,19 @@ export function SettingsModal({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
+
+  // Keep browser speech voices list synced when Settings is open
+  useEffect(() => {
+    if (!isOpen || !isSpeechSupported()) return;
+    const refreshVoices = () => {
+      setAvailableVoices(getAvailableVoices());
+    };
+    refreshVoices();
+    window.speechSynthesis.addEventListener?.('voiceschanged', refreshVoices);
+    return () => {
+      window.speechSynthesis.removeEventListener?.('voiceschanged', refreshVoices);
+    };
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -278,6 +310,77 @@ export function SettingsModal({
                     <span>{theme === 'dark' ? 'Switch to light' : 'Switch to dark'}</span>
                   </button>
                 </div>
+
+                {isSpeechSupported() && (
+                  <div className="px-4 py-3 space-y-2.5">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        {voiceEnabled ? (
+                          <Volume2 className="w-4 h-4 text-[#1D4ED8] dark:text-[#60A5FA] shrink-0" />
+                        ) : (
+                          <VolumeX className="w-4 h-4 text-[#4D658F] dark:text-[#7F9FD4] shrink-0" />
+                        )}
+                        <div className="min-w-0">
+                          <div className="text-[13.5px] font-medium text-[#0F1B33] dark:text-[#EEF4FF]">
+                            Neo Voice
+                          </div>
+                          <div className="text-[12px] text-[#5E759D] dark:text-[#7F9FD4]">
+                            {voiceEnabled ? 'On · Speaks replies aloud' : 'Off · Silent by default'}
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={voiceEnabled}
+                        aria-label="Toggle Neo Voice"
+                        data-neo-settings-voice-toggle="true"
+                        onClick={onToggleVoice}
+                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                          voiceEnabled
+                            ? 'bg-[#1D4ED8] dark:bg-[#3B82F6]'
+                            : 'bg-[#C8D8EE] dark:bg-[#274173]'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform ${
+                            voiceEnabled ? 'translate-x-6' : 'translate-x-1'
+                          }`}
+                        />
+                      </button>
+                    </div>
+
+                    {voiceEnabled && (
+                      <div className="flex items-center gap-2 pt-0.5">
+                        <select
+                          aria-label="Select Neo Voice"
+                          value={voiceName}
+                          onChange={(e) => onSelectVoiceName(e.target.value)}
+                          className="flex-1 min-w-0 h-8 px-2.5 rounded-lg border border-[#C8D8EE] dark:border-[#2D4980] bg-[#FFFFFF] dark:bg-[#162542] text-[12px] text-[#0F1B33] dark:text-[#EEF4FF] outline-none"
+                        >
+                          <option value="">Auto (best natural voice)</option>
+                          {availableVoices
+                            .filter((v) => v.lang.toLowerCase().startsWith('en') || availableVoices.length <= 15)
+                            .map((v) => (
+                              <option key={`${v.name}-${v.lang}`} value={v.name}>
+                                {v.name} ({v.lang})
+                              </option>
+                            ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            stopNeoSpeech();
+                            speakNeoText('Hello, I am Neo. My voice is ready.', { voiceName });
+                          }}
+                          className="h-8 px-2.5 rounded-lg border border-[#C8D8EE] dark:border-[#2D4980] bg-[#FFFFFF] dark:bg-[#162542] text-[12px] font-medium text-[#1D4ED8] dark:text-[#93C5FD] hover:bg-[#EBF1FA] dark:hover:bg-[#1E335C] transition-colors shrink-0"
+                        >
+                          Test
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {hasHistory && (
                   <div className="flex items-center justify-between gap-3 px-4 py-3">

@@ -18,6 +18,8 @@ import {
   RotateCcw,
   ThumbsDown,
   ThumbsUp,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import {
@@ -35,9 +37,11 @@ interface MessageItemProps {
   message: Message;
   isStreaming?: boolean;
   isLastAssistant?: boolean;
+  isSpeaking?: boolean;
   onRegenerate?: () => void;
   onEditUserMessage?: (messageId: string, newText: string) => void;
   onFeedback?: (messageId: string, feedback: 'up' | 'down' | null) => void;
+  onToggleSpeak?: () => void;
   onOpenArtifact?: (artifact: CodeArtifact) => void;
 }
 
@@ -45,9 +49,11 @@ export function MessageItem({
   message,
   isStreaming = false,
   isLastAssistant = false,
+  isSpeaking = false,
   onRegenerate,
   onEditUserMessage,
   onFeedback,
+  onToggleSpeak,
   onOpenArtifact,
 }: MessageItemProps) {
   const [copied, setCopied] = useState(false);
@@ -443,6 +449,32 @@ export function MessageItem({
                     <>
                       <Copy className="w-3.5 h-3.5" />
                       <span>Copy</span>
+                    </>
+                  )}
+                </button>
+              )}
+
+              {message.text && onToggleSpeak && (
+                <button
+                  type="button"
+                  onClick={onToggleSpeak}
+                  className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[12px] transition-colors ${
+                    isSpeaking
+                      ? 'bg-[#DCE9FF] dark:bg-[#183268] text-[#1D4ED8] dark:text-[#93C5FD] font-medium'
+                      : 'text-[#4D658F] dark:text-[#7492C5] hover:text-[#0F1B33] dark:hover:text-[#E1EBFF] hover:bg-[#DAE5F5] dark:hover:bg-[#1C2F54]'
+                  }`}
+                  aria-label={isSpeaking ? 'Stop speaking response' : 'Read response aloud'}
+                  title={isSpeaking ? 'Stop speaking' : 'Listen'}
+                >
+                  {isSpeaking ? (
+                    <>
+                      <VolumeX className="w-3.5 h-3.5" />
+                      <span>Stop</span>
+                    </>
+                  ) : (
+                    <>
+                      <Volume2 className="w-3.5 h-3.5" />
+                      <span>Listen</span>
                     </>
                   )}
                 </button>
